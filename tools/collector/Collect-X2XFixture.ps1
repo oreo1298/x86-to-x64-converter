@@ -205,10 +205,11 @@ Try-Step 'apps' {
     function ComGet($o, [string]$name, [object[]]$a = @()) { $o.GetType().InvokeMember($name, [Reflection.BindingFlags]::GetProperty, $null, $o, $a) }
     $msi = New-Object System.Collections.ArrayList
     $inst = New-Object -ComObject WindowsInstaller.Installer
-    $prods = ComGet $inst 'ProductsEx' @('', 's-1-1-0', 7)
-    $count = ComGet $prods 'Count'
-    for ($i = 0; $i -lt $count; $i++) {
-        $p = ComGet $prods 'Item' @($i)
+    # PowerShell unrolls the returned COM collection into an array of Product objects
+    # (so 'Count'/'Item' on it fail); iterate the unrolled array instead.
+    $prods = @(ComGet $inst 'ProductsEx' @('', 's-1-1-0', 7))
+    foreach ($p in $prods) {
+        if ($null -eq $p) { continue }
         $h = [ordered]@{ ProductCode = (ComGet $p 'ProductCode'); Context = (ComGet $p 'Context'); UserSid = (ComGet $p 'UserSid') }
         foreach ($prop in 'ProductName', 'VersionString', 'Publisher', 'InstallLocation', 'LocalPackage', 'InstallSource', 'PackageName', 'AssignmentType') {
             try { $h[$prop] = ComGet $p 'InstallProperty' @($prop) } catch { $h[$prop] = $null }

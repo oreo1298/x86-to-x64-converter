@@ -186,8 +186,8 @@ class BaseBlock:
                          self.file_type, self.file_format, self.root_offset, self.hbins_size, self.clustering)
         fn = (self.file_name + bytes(64))[:64]
         b[0x30:0x70] = fn
-        struct.pack_into("<I", b, 0xFC8, 0)  # boot type
-        struct.pack_into("<I", b, 0xFCC, 0)  # boot recover
+        struct.pack_into("<I", b, 0xFF8, 0)  # boot type
+        struct.pack_into("<I", b, 0xFFC, 0)  # boot recover
         struct.pack_into("<I", b, 0x1FC, base_block_checksum(bytes(b)))
         return bytes(b)
 

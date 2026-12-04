@@ -37,6 +37,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Hive writer diagnostics (informational)
+        continue-on-error: true
+        run: python tests/windows/hive_diag.py "${{ runner.temp }}/hivediag"
       - name: Python tests that need real Windows APIs
         run: |
           python -m pip install -q pytest
@@ -49,4 +52,5 @@ jobs:
             ${{ runner.temp }}/fx/ci-smoke/collector.log
             ${{ runner.temp }}/fx/ci-smoke/meta.json
             ${{ runner.temp }}/fx/ci-smoke/inventory/
+            ${{ runner.temp }}/hivediag/
           retention-days: 7
