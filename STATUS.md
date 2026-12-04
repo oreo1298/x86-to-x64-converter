@@ -4,16 +4,17 @@ _Updated at the end of every turn. Last update: 2026-12-04._
 
 Branch: all work is on `claude/festive-cray-ns4pjm`, which is also the repo's
 default branch (there's no `main` yet). Tests: `.venv/bin/python -m pytest -q`
-(150 pass, 4 skipped: Windows-only and mkntfs-dependent).
+(about 195 pass, 4 skipped: Windows-only and mkntfs-dependent).
 
-**Not ready for any customer machine.** No conversion code exists yet (M3/M4). The
-assessment is usable on test VMs once TR-005 confirms it on real 32-bit Windows.
+**Not ready for any customer machine.** `x2x plan` decides everything a conversion
+would do and prints it, but nothing executes a plan yet (M4). The assessment is
+usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 
 ## Done
 
 **M0: scaffold and lab** (complete)
-- CLAUDE.md, DESIGN.md, DECISIONS.md (D-001…D-010), LIMITATIONS.md, TEST-REQUESTS.md.
-- CI: `ci` (Linux unit tests on every push) and `windows` (path-filtered, ~5 min).
+- CLAUDE.md, DESIGN.md, DECISIONS.md (D-001…D-015), LIMITATIONS.md, TEST-REQUESTS.md.
+- CI: `ci` (Linux unit tests on every push) and `windows` (path-filtered, ~8 min).
 - Fixture collector (`tools/collector`), Proxmox guide and scripts (`docs/PROXMOX.md`,
   `tools/proxmox`): VM creation, unattended install, fixture pull to the `fixtures`
   branch and reports to `test-results`. `x2x-tools-iso.sh` refreshes the tools inside a VM.
@@ -24,26 +25,47 @@ assessment is usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 
 **Hive engine** (complete, verified against Windows)
 - Pure-Python regf reader/writer, Overlay/Graft/MemKey trees, transaction-log
-  replay, hivex cross-check. Windows CI loads our hives and diffs every value.
+  replay, hivex cross-check, structural diff (`x2x/hive/diff.py`). Windows CI loads
+  our hives and diffs every value.
 
 **M1: assess** (complete; real-x86 run pending TR-005)
 - Offline (mounted volume / WinPE) and live (`--live`, via `reg save`) assessment.
   Supported-matrix checks with reason codes, CPU (CPUID), disk/boot/BCD, storage
-  driver, free space, target image (`--image`).
-- Per-item inventory: apps, services, drivers, plugins, printers, tasks, startup
-  entries, ODBC, environment, UWP, network, SxS, 16-bit programs.
+  driver, free space, target image (`--image`; without `--index` it now picks the
+  amd64 image of the source's edition, as consumer ISOs put Home first).
+- Per-item inventory: apps, services, drivers, plugins (incl. BootExecute, AppCertDlls),
+  printers, tasks, startup entries, ODBC, environment, UWP, network, SxS, 16-bit programs.
 - JSON schema `x2x.assessment` v1 (`x2x/schema/assessment-v1.schema.json`), text and HTML reports.
-- Portable package for the source PC: `tools/package/build_portable.py --arch x86`
-  (embeddable Python, pinned SHA-256), `assess-live.cmd`.
+- Portable package for the source PC: `tools/package/build_portable.py --arch x86`.
 
-**M2: hive engine for conversion** (code complete on synthetic data; oracle check pending TR-002)
-- `x2x/hive/wow64map.py`: WOW64 registry layout (shared and redirected keys, Classes).
-- `x2x/core/rewrite.py`: path rewriter for drive/env/NT/`file:///`/8.3 forms.
-  It matches against real names and never guesses `~N` (D-008).
-- `x2x/plan/software.py` + `x2x/data/ownership-rules.json`: SOFTWARE build: baseline
-  diff (or the x64 image as baseline), graft into WOW64 locations, merge without
-  overwriting, allowlisted settings, full decision record (D-009).
-- `x2x/plan/bootkey.py`: LSA boot-key transplant into every control set; logs fingerprints only (D-010).
+**M2: registry builds** (complete on synthetic data; oracle check pending TR-002)
+- `x2x/hive/wow64map.py`: WOW64 registry layout. `x2x/core/rewrite.py`: path rewriter (D-008).
+- `x2x/plan/software.py`: SOFTWARE build (D-009). `x2x/plan/system.py`: SYSTEM build:
+  three-way merge, identity, services, event log, environment, firewall, shares,
+  plugins reported, locale at first boot, MountedDevices, setup state for the D-011
+  launcher (D-012). `x2x/plan/userhive.py`: NTUSER/UsrClass rewrite with the Classes
+  WOW64 move. `x2x/plan/bootkey.py`: boot key into every control set (D-010).
+- `tools/oracle/oracle_diff.py`: compares x2x's builds with what the corpus installer
+  really did on the x64 oracle, change by change (ready for TR-002 fixtures).
+
+**M3: plan and dry run** (complete on synthetic data + real WIMs made with wimlib)
+- `x2x/data/file-rules.json` + `x2x/plan/files.py`: file planner (relocate/merge/
+  replace/never, rename vs copy, presence-based ownership; D-014). Image listing via
+  `x2x/core/wimtool.py` (wimlib-imagex; WIM and ESD).
+- `x2x/plan/plan.py`: `plan.json` (schema `x2x.plan` v1): ordered ops in ten phases,
+  each with an undo record; hives built at plan time and pinned by SHA-256 (D-013);
+  canonical JSON + `plan.sha256`. DESIGN §3.1.
+- `x2x plan --root D:\ --image E:\sources\install.esd [--baseline F] [--out DIR] [--dry-run]`.
+
+**M4: offline stage** (in progress)
+- Done: executor core `x2x/stage/` (D-015): fsynced journal, create-only volumes
+  (LocalVolume, in-memory VirtualVolume), per-op preconditions, verified copies and
+  writes, hive hashes checked against the plan, resume (an op that was in flight is
+  undone, then redone), rollback. `x2x plan` replays every plan in memory and
+  reports one that doesn't run cleanly. Tested on a real directory tree with wimlib
+  applying a real WIM: a convert followed by a rollback restores every original byte.
+- Not yet: Windows/WinPE volume backend (8.3 names via SetFileShortNameW), `x2x convert`
+  / `x2x rollback` commands, first-boot payload, verify, finalize, Proxmox runner.
 
 **WinPE:** `tools/winpe/Build-X2XWinPE.ps1` (ADK; untested, TR-005).
 
@@ -55,33 +77,41 @@ assessment is usable on test VMs once TR-005 confirms it on real 32-bit Windows.
   embeddable Python on WOW64) blocks the x64 runner with the right reasons.
 - CPUID from 32-bit and 64-bit Python.
 - Collector smoke test; all `.ps1` parse under PowerShell 5.1.
-- Corpus install + test as a 32-bit installer on x64: 15/15 install steps and 15/15 checks pass
-  (COM object created, service started/stopped, task ran, 8.3 path resolves, ODBC, printer).
+- Corpus install + test as a 32-bit installer on x64: 15/15 install steps and 15/15 checks pass.
+- SOFTWARE/SYSTEM builds on the runner's **real** hives (`tests/windows/plan_smoke.py`):
+  see the CI result line in the turn summary; the result goes here once green.
 
 ## Untested (marked in code)
 
 - Live assessment on a **real 32-bit Windows 10** (`x2x/backends/windows/live.py`): TR-005.
-- WinPE build script and offline assessment from WinPE: TR-005.
+- WinPE build script, offline assessment and `x2x plan` from WinPE: TR-005.
+- The executor on real NTFS (WinPE and ntfs-3g): copies keeping attributes/ADS, removal
+  of read-only files and junctions, 8.3 names after renames. Tested only on a Linux
+  directory tree so far. TR-003.
 - `SourceView.short_name` via GetShortPathNameW on Windows.
 - Whether the WOW64 map, ownership rules and rewriter reproduce a native x64
   install: TR-002 (oracle diff).
+- D-011 (the image's specialize/OOBE replaced by our launcher): whether the x64
+  image boots to our first-boot stage at all. TR-003.
+- Boot ops: `bootmgr` replacement from `Windows\Boot\PCAT` and the BCD check
+  (plan ops marked `untested`). TR-003.
 
 ## Next (no owner input needed)
 
-1. M2 remaining: SYSTEM build (services with rewritten ImagePath, Environment merge,
-   ComputerName/TimeZone/MountedDevices/firewall rules), user hives (NTUSER + UsrClass
-   with the Classes WOW64 move), the SAM/SECURITY copy as plan operations, and an
-   oracle-diff tool that compares our SOFTWARE build with the oracle's (ready for TR-002).
-2. M3: file relocation planner (Program Files → (x86), System32 → SysWOW64 for x86 PE
-   only, ProgramData, profiles, Fonts, Installer cache), `x2x plan` → plan.json, and
-   `x2x plan --dry-run` output.
-3. M4: offline stage executor (journal, undo), first-boot stage, verify, rollback, and
-   the Proxmox runner `tools/proxmox/x2x-run-test.sh` (TR-003).
+1. M4: WinPE volume backend (`x2x/backends/windows/volume.py`: SetFileShortNameW /
+   FindFirstFileW 8.3 names, read-only/junction handling) and `x2x convert --plan F
+   --execute --backup-verified "..."` (re-plans, refuses on any hash difference) and
+   `x2x rollback`. `convert --execute` stays refused until the first-boot payload exists.
+2. M4 first-boot payload (PowerShell 5.1 as SYSTEM): locale, network by MAC, printers,
+   tasks, product key, app launch + screenshot, verify report, then clear the setup state.
+3. `x2x verify` and `x2x finalize`.
+4. Proxmox runner `tools/proxmox/x2x-run-test.sh` (TR-003): linked clone → WinPE →
+   convert → first boot → corpus test → rollback check.
 
 ## Blocked on the owner
 
 - **TR-002**: build the Proxmox lab and collect the four reference fixtures.
-- **TR-005**: build the WinPE ISO with the ADK; first live and WinPE assessment
-  on the golden x86 VM.
+- **TR-005**: build the WinPE ISO with the ADK. Then the first live and WinPE assessment
+  on the golden x86 VM, and an `x2x plan --dry-run` against the real Win10 x64 ISO.
 - Later decisions, nothing urgent: whether to create a `main` branch (today the work
   branch is the default), and the licence.

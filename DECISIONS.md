@@ -269,3 +269,49 @@ listed in LIMITATIONS.md.
 **Would change it.** TR-002/TR-003 corpus failures traced to such files. Then we'd add a
 version check against the image's copy, using the PE version resource that x2x already
 parses.
+
+## D-015 (2026-12-04): Executor rules: create-only, verified, journaled, and replayed in memory first
+
+**Decision.** The offline stage (`x2x/stage/`) runs a plan's ops in order.
+- **Preconditions.** Every op checks its precondition before touching anything: a
+  rename's or copy's target must not exist, its source must. Then it journals
+  `begin`, acts, verifies the result and journals `done`. The journal is one JSON line
+  per event, fsynced.
+- **Verification.** Copies are compared by SHA-256 digest (of the file, or of the
+  whole tree); written files and hives are read back and hashed. Hive bytes must
+  match the plan's hashes before the first op runs (D-013).
+- **Never overwrite.** Volumes are create-only. The only removals are of things an op
+  created, plus `pagefile.sys`/`hiberfil.sys`/`swapfile.sys`. The volume layer refuses
+  the root and `$X2X\preserved` whatever the caller asks.
+- **Boot files.** `bootmgr` on the system partition is renamed to `bootmgr.x2x-x86`
+  and the x64 image's copy is put next to it. A second copy is kept in
+  `$X2X\state\boot-backup`.
+- **Resume.** An op that was in flight when a run stopped is undone, then redone.
+  Each undo is written to be safe in any partial state: rename back only if the
+  target exists and the source doesn't, remove only what the op created, and remove
+  only the image's listed top-level entries.
+- **Rollback.** The undo records of every applied op are replayed in reverse.
+  Rollback stops at the first failure, because earlier undos depend on later ones.
+  It restores each renamed entry's original 8.3 name from the `begin` record. The
+  journal and `$X2X\state` stay as the record.
+- **ACLs on copies.** Copies get the destination's inherited ACLs, not the
+  source's: everything copied goes under `Windows\` into folders whose inherited
+  ACLs are the image's own.
+- **Replay first.** `x2x plan` replays every plan on an in-memory copy of the
+  volume (VirtualVolume over the source listing, the image listing attached at
+  apply time). A plan that doesn't run cleanly is reported and gets exit code 1.
+
+**Why.** Each failure mode of an in-place OS swap (power loss, a full disk, an
+unexpected file, a bug) has to leave a state that can be resumed or rolled back
+without guessing. Precondition, journal, verify and undo per op give that. The
+in-memory replay catches plan-level mistakes (a name collision, a missing parent, an
+8.3 name already taken) before any disk is touched.
+
+**Cost.**
+- Rollback doesn't restore pagefile/hiberfil/swapfile. Windows re-creates them at
+  boot. They hold no user data, and assess refuses hibernated volumes.
+- Copies are read twice to verify them.
+
+**Tested.** On a real directory tree with wimlib applying a real WIM: a convert
+followed by a rollback restores every original byte, and a convert interrupted
+inside a copy resumes cleanly. The NTFS paths (ntfs-3g on Linux, WinPE) are TR-003.

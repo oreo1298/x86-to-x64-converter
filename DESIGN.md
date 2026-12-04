@@ -71,11 +71,26 @@ needs Windows offline, so the Linux path is planned as a full peer of WinPE.
 | assess | nothing | `assessment.json` (schema `x2x.assessment/1`), `assessment.txt`/`.html` |
 | plan | nothing | `plan.json` (schema `x2x.plan/1`): ordered ops, each with `id`, `phase`, `kind`, args, `undo`; built hives' SHA-256; `plan.sha256` (§3.1) |
 | dry-run | nothing | `x2x plan --dry-run`: prints every op of the plan, grouped by phase (M3); the M4 executor's recording backend replays it with the executor's own checks |
-| convert | target volume (only with `--execute --backup-verified ...`) | `\$X2X\state\journal.jsonl` (append + fsync per op), copies of plan/assessment |
+| convert | target volume (only with `--execute --backup-verified ...`) | `\$X2X\state\journal.jsonl` (append + fsync per op), copies of plan/assessment (§3.2) |
 | first-boot | new Windows | `\$X2X\state\firstboot\*.json`, logs, screenshots |
 | verify | nothing | `verify.json` (automatic at end of first boot; re-runnable) |
 | finalize | deletes `\$X2X\preserved` | — |
 | rollback | target volume | replays journal undo records in reverse; then verifies source hashes |
+
+### 3.2 The executor (M4, `x2x/stage/`; D-015)
+
+`Executor(plan, sha256, vol, sysvol, hives=..., applier=...)`, `.run()` / `.rollback()`.
+Volumes: `LocalVolume` (a mounted path: WinPE drive letter, ntfs-3g mount; create-only,
+case-insensitive like NTFS) and `VirtualVolume` (in memory over listings, for the replay
+`x2x plan` runs on every plan). Backends add 8.3 names (ntfs-3g xattr, SetFileShortNameW)
+and the image applier (wimlib: directory mode in WinPE, NTFS-3G mode on an unmounted
+device on Linux, D-003). Journal: `$X2X\state\journal.jsonl`; events are held in memory
+until `$X2X\state` exists (ops 1–2), then written.
+
+Per op: precondition → journal `begin` (with undo facts: the source's 8.3 name for a
+rename) → act → verify (digests) → journal `done`. Resume: ops `done` are skipped; the
+op in flight is undone, then redone. Rollback: every applied op's undo record, newest
+first; stops at the first failure.
 
 ### On-disk layout during conversion (`C:` = the OS volume)
 

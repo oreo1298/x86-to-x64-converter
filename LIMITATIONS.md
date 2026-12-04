@@ -134,6 +134,14 @@ qualifies (x2x doesn't do that).
   Defender, logs, spool drivers, the old config hives, ...) stays in
   `$X2X\preserved` and is deleted only by `finalize`.
 
+## Rollback (D-015)
+
+- `pagefile.sys`, `hiberfil.sys` and `swapfile.sys` are deleted during conversion and
+  not restored by rollback; the x86 Windows re-creates them at its next boot.
+- `$X2X\state` (journal, plan, reports, boot-file backup) stays after a rollback as
+  the record of what happened. Delete it by hand once you're satisfied.
+- Rollback is possible until `finalize`, which deletes `$X2X\preserved`.
+
 ## Registry values left alone on purpose
 
 - **Binary values** that contain a path to a relocated file are never edited.
