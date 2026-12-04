@@ -63,6 +63,12 @@ branch, and the corpus results (`corpus-install.json`, `corpus-test.json`) go to
 `test-results`. I read them from there. If anything failed, send the console tail of the failing step. Also
 say if your VMIDs, storage names or ISO names differ from the guide.
 
+**What I do with them:** `tools/oracle/oracle_diff.py` runs x2x's SOFTWARE,
+SYSTEM and user-hive builds on the golden fixtures and compares them, change by
+change, with what the corpus installer really did on the x64 oracle. Any corpus
+difference is a bug in the WOW64 map, the rules or the rewriter, and I fix it
+before TR-003.
+
 Only test VMs with the throwaway `x2xadmin` account. No customer data.
 
 ## TR-005: WinPE ISO + first assessment on real 32-bit Windows 10
