@@ -5,7 +5,6 @@ Read-only: dirty hives are recovered in memory, never written back.
 """
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import asdict
 from typing import Optional

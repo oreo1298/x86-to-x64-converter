@@ -4,7 +4,7 @@ _Updated at the end of every turn. Last update: 2026-12-04._
 
 Branch: all work is on `claude/festive-cray-ns4pjm`, which is also the repo's
 default branch (there's no `main` yet). Tests: `.venv/bin/python -m pytest -q`
-(about 195 pass, 4 skipped: Windows-only and mkntfs-dependent).
+(about 196 pass, 9 skipped: Windows-only and mkntfs-dependent).
 
 **Not ready for any customer machine.** `x2x plan` decides everything a conversion
 would do and prints it, but nothing executes a plan yet (M4). The assessment is
@@ -64,8 +64,14 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
   undone, then redone), rollback. `x2x plan` replays every plan in memory and
   reports one that doesn't run cleanly. Tested on a real directory tree with wimlib
   applying a real WIM: a convert followed by a rollback restores every original byte.
-- Not yet: Windows/WinPE volume backend (8.3 names via SetFileShortNameW), `x2x convert`
-  / `x2x rollback` commands, first-boot payload, verify, finalize, Proxmox runner.
+- Done: `x2x convert --plan DIR ...` re-plans and refuses unless the result is byte-identical
+  to the reviewed plan. It's a dry run unless `--execute --backup-verified "..."`, and
+  `--execute` is **refused until the first-boot payload exists**. `x2x rollback --root D:\`
+  lists what the journal says to undo, and executes with `--execute --backup-verified`
+  (WinPE backend). WinPE volume backend `x2x/backends/windows/volume.py` (8.3 names via
+  FindFirstFileW/SetFileShortNameW), with Windows CI tests.
+- Not yet: first-boot payload (`firstboot/`), wiring `convert --execute` to the WinPE
+  backend, verify, finalize, Proxmox runner.
 
 **WinPE:** `tools/winpe/Build-X2XWinPE.ps1` (ADK; untested, TR-005).
 
@@ -98,12 +104,10 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 
 ## Next (no owner input needed)
 
-1. M4: WinPE volume backend (`x2x/backends/windows/volume.py`: SetFileShortNameW /
-   FindFirstFileW 8.3 names, read-only/junction handling) and `x2x convert --plan F
-   --execute --backup-verified "..."` (re-plans, refuses on any hash difference) and
-   `x2x rollback`. `convert --execute` stays refused until the first-boot payload exists.
-2. M4 first-boot payload (PowerShell 5.1 as SYSTEM): locale, network by MAC, printers,
+1. M4 first-boot payload (PowerShell 5.1 as SYSTEM): locale, network by MAC, printers,
    tasks, product key, app launch + screenshot, verify report, then clear the setup state.
+2. Wire `convert --execute` to the WinPE backend (WindowsVolume + wimlib directory-mode
+   apply), once the payload exists.
 3. `x2x verify` and `x2x finalize`.
 4. Proxmox runner `tools/proxmox/x2x-run-test.sh` (TR-003): linked clone → WinPE →
    convert → first boot → corpus test → rollback check.
