@@ -505,9 +505,14 @@ Steps (each idempotent, logged to `\$X2X\state\firstboot\log.txt`, results to JS
 - Name collation above U+007F uses Python's single-character uppercase as an
   approximation of the NLS upcase table. Key names with such characters are
   rare (we've seen none in Windows-owned keys); Windows CI checks lookups by name.
-- libhivex 1.3.23 returns 16344 bytes for a 16345-byte value (2 db segments);
-  we follow the spec (all segments but the last are 16344 bytes). Windows CI
-  `test_windows_loads_our_hive` prints Windows' answer [pending CI run].
+- Big data: every `db` segment cell is allocated with the full 16344 bytes
+  (CM_KEY_VALUE_BIG), the last one zero-padded. With a short last cell, Windows
+  loaded the hive but silently deleted the value (self-healing) and libhivex
+  read only 16344 bytes; with full cells both read 16345. Windows' own layout
+  (via RegSaveKeyEx latest format) is printed by `test_we_read_windows_written_hive`.
+- **Self-healing:** Windows "repairs" many invalid cells at load time by
+  deleting them, so a successful load proves nothing. Every Windows test
+  compares the full content Windows sees against ours.
 - `MAX_LEAF_ENTRIES` (511) is our choice; Windows reads any leaf size.
 - **Verified on Windows (CI, 2026-12-04):** RegLoadAppKey loads every writer
   feature in isolation (values incl. inline/empty/big data at 16344/16345 bytes,

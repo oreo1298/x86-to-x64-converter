@@ -31,11 +31,10 @@ def ours_dump(data):
     return {p: {v.name: (v.type, v.data) for v in k.values()} for p, k in hv.walk()}
 
 
-# libhivex 1.3.23 returns 16344 bytes for a 16345-byte big-data value (2 segments:
-# 16344 + 1); we return 16345. Windows decides who's right: see
-# tests/windows/test_regf_windows.py (TR-001). Until then that one value is
-# compared separately.
-HIVEX_DISAGREES = {("Values", "edge1")}
+# Earlier our writer made the last big-data segment cell only as long as its data;
+# libhivex then returned 16344 of 16345 bytes and Windows silently dropped the
+# value. Segment cells are now always CM_KEY_VALUE_BIG long and all three agree.
+HIVEX_DISAGREES: set = set()
 
 
 def _drop(d):

@@ -563,7 +563,11 @@ def write_hive(root: Node, *, minor: int = 5, timestamp: int, template: Optional
         else:
             size_field = ln
             if ln > BIG_DATA_THRESHOLD and minor >= 4:
-                segs = [out.put(data[i:i + BIG_DATA_SEGMENT]) for i in range(0, ln, BIG_DATA_SEGMENT)]
+                # Every segment cell gets the full CM_KEY_VALUE_BIG capacity, the last one zero-padded:
+                # Windows CI showed the kernel silently drops ("self-heals") a big value whose last
+                # segment cell is shorter (16345-byte value -> second cell of 8 bytes).
+                segs = [out.put(data[i:i + BIG_DATA_SEGMENT].ljust(BIG_DATA_SEGMENT, b"\0"))
+                        for i in range(0, ln, BIG_DATA_SEGMENT)]
                 seglist = out.put(struct.pack(f"<{len(segs)}I", *segs))
                 doff = out.put(b"db" + struct.pack("<HI", len(segs), seglist))
                 st.big_values += 1

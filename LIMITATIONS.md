@@ -30,6 +30,8 @@ stable reason code (in brackets) so other tools (e.g. Rehome) can consume it.
 | `scope.gpt` | GPT disks / UEFI boot (v1 is BIOS/MBR only; no MBR→GPT conversion). |
 | `scope.target_build_older` | Target image is an older build than the source. |
 | `scope.edition_mismatch` | Target image is a different edition than the source. |
+| `scope.edition` | Editions outside Home/Pro/Enterprise/Education/LTSB/LTSC (e.g. IoT Enterprise non-LTSC, Server, Team). |
+| `scope.domain_joined` | Not refused: domain-joined machines are **beta** (machine account and cached logons carried, unverified until TR-003 includes a domain). |
 
 After conversion a machine can upgrade to Windows 11 normally if its hardware
 qualifies (x2x doesn't do that).
@@ -38,16 +40,30 @@ qualifies (x2x doesn't do that).
 
 | Reason code | What | Why | Alternatives |
 |---|---|---|---|
-| `x16.ne_executable`, `x16.dos_mz`, `x16.com` | 16-bit Windows (NE) and DOS (MZ-only, .COM) programs | x64 Windows has no NTVDM. | otvdm/winevdm (Win16), DOSBox(-X) (DOS), or a 32-bit Windows VM (e.g. via Rehome). |
+| `x16.ne_executable`, `x16.dos_mz`, `x16.com`, `app.is_16bit` | 16-bit Windows (NE) and DOS (MZ-only, .COM) programs | x64 Windows has no NTVDM. | otvdm/winevdm (Win16), DOSBox(-X) (DOS), or a 32-bit Windows VM (e.g. via Rehome). |
 | `driver.kernel_x86` | 32-bit kernel drivers: AV, VPN, virtual drives, copy protection, licence dongles, hardware utilities, filesystem/filter drivers | x64 kernels load only x64 drivers (and they must be signed). | Install the vendor's x64 version after conversion, or supply an x64 driver to x2x. |
 | `inproc.shell_extension` | 32-bit Explorer shell extensions (context menus, icon/overlay handlers, property sheets, column handlers, preview/thumbnail handlers) | 64-bit Explorer can't load a 32-bit DLL. They still work inside 32-bit apps' file dialogs. | Vendor x64 version. |
 | `inproc.credential_provider` | 32-bit credential providers / GINA replacements | LogonUI is 64-bit. | Vendor x64 version. |
 | `inproc.print_driver`, `inproc.print_processor`, `inproc.print_monitor` | 32-bit printer drivers, print processors, port monitors | The spooler is 64-bit; printer drivers must be x64. | Install the x64 driver; x2x recreates the queue at first boot if an x64 driver for the same model is available (inbox or supplied). |
 | `inproc.ime_tsf` | 32-bit IMEs / TSF text services | Run in 64-bit processes too (only usable in 32-bit apps). | Vendor x64 version. |
 | `inproc.winsock_lsp` | 32-bit Winsock LSPs / namespace providers | 64-bit processes need a 64-bit catalog entry; a half-registered LSP can break networking, so x2x does not carry them. | Vendor x64 version. |
+| `inproc.lsa_package` | 32-bit LSA authentication/notification/security packages and password filters | lsass is 64-bit and can't load them; a missing one can break logon, so x2x removes them from the Lsa lists and reports them. | Vendor x64 version. |
+| `inproc.winlogon_notify` | Legacy Winlogon notification DLLs | winlogon is 64-bit. | Vendor x64 version. |
 | `service.svchost_dll` | Third-party `ServiceDll` services hosted in svchost | svchost is 64-bit on x64 and can't load a 32-bit ServiceDll. | Vendor x64 version. |
 | `com.complus_catalog` | The COM+ catalog (`%windir%\Registration`) | Microsoft KB 2481190: an x86 COM+ catalog moved to x64 corrupts COM+. x2x keeps the x64 catalog; third-party COM+ applications must be re-imported (flagged `needs_action`). | Export/import with Component Services. |
-| `store.uwp_app` | Microsoft Store / UWP / MSIX apps (per-arch packages) | Packages are architecture-specific and are re-provisioned by the x64 image; user-installed Store apps must be reinstalled from the Store. | Reinstall from Store. |
+| `store.uwp_app` | User-installed Microsoft Store / UWP / MSIX apps (per-arch packages) | Packages are architecture-specific and are re-provisioned by the x64 image; user-installed Store apps must be reinstalled from the Store. | Reinstall from Store. |
+
+## Carried with caveats
+
+| Reason code | What | Caveat |
+|---|---|---|
+| `inproc.appinit_dll` | AppInit_DLLs entries | Carried into the 32-bit view (`WOW6432Node`), so they load into 32-bit processes only, and not at all when Secure Boot is on. |
+| `inproc.bho` | Browser helper objects | Load only in 32-bit Internet Explorer. |
+| `app.msi_no_cache` | MSI apps whose cached package is gone | They run, but repair/uninstall may ask for the original media (same as before conversion). |
+| `app.has_kernel_driver`, `app.has_inproc_plugin` | Apps that ship a 32-bit driver or plugin | The app runs; the driver/plugin part doesn't (see above). |
+| `printer.queue` | Printer queues | Recreated at first boot only if an x64 driver for the model is available. |
+| `sxs.assembly` | Third-party / VC++ 2005/2008 x86 side-by-side assemblies | Reinstalled at first boot from their redistributable where x2x has one; otherwise reported. |
+| `task.stored_credentials` | Tasks that run with a stored password | The credential vault is carried; unverified until TR-003. |
 
 ## Things that change but are carried over
 

@@ -29,10 +29,15 @@ LTSC_EDITIONS = {"EnterpriseS", "EnterpriseSN", "IoTEnterpriseS", "EnterpriseSEv
 
 
 class HiveSet:
-    """Opens hives from a source view, replaying logs in memory if needed."""
+    """Opens hives from a source view, replaying logs in memory if needed.
 
-    def __init__(self, view: SourceView):
+    `overrides` maps a volume-relative hive path (any case) to a real file to read
+    instead: live mode points SYSTEM etc. at copies made with 'reg save'.
+    """
+
+    def __init__(self, view: SourceView, overrides: Optional[dict[str, str]] = None):
         self.view = view
+        self.overrides = {k.lower(): v for k, v in (overrides or {}).items()}
         self.status: dict[str, dict] = {}
         self._cache: dict[str, Optional[Hive]] = {}
 
@@ -40,9 +45,11 @@ class HiveSet:
         label = label or rel
         if rel in self._cache:
             return self._cache[rel]
-        real = self.view.real(rel)
+        real = self.overrides.get(rel.lower()) or self.view.real(rel)
         h = None
         st: dict = {"path": rel}
+        if rel.lower() in self.overrides:
+            st["source"] = "live copy (reg save)"
         if real is None:
             st["state"] = "missing"
         else:
@@ -73,9 +80,10 @@ def control_set(system: Hive) -> str:
 
 
 def collect_offline(view: SourceView, *, device_path: Optional[str] = None, runtime_cpu: Optional[cpumod.CpuFacts] = None,
-                    system_partition: Optional[SourceView] = None, same_machine: Optional[bool] = None) -> dict:
-    facts: dict = {"mode": "offline", "hives": {}, "problems": []}
-    hs = HiveSet(view)
+                    system_partition: Optional[SourceView] = None, same_machine: Optional[bool] = None,
+                    hive_overrides: Optional[dict[str, str]] = None, mode: str = "offline") -> dict:
+    facts: dict = {"mode": mode, "hives": {}, "problems": []}
+    hs = HiveSet(view, hive_overrides)
     win = "Windows"
     if not view.isfile(win + "\\System32\\config\\SYSTEM"):
         facts["windows_found"] = False
@@ -167,9 +175,18 @@ def collect_offline(view: SourceView, *, device_path: Optional[str] = None, runt
 
     # --- disk / volume ---
     facts["disk"] = _disk_facts(device_path, facts)
-    facts["volume"] = {"free_bytes": view.free_bytes()}
+    reclaim = 0
+    for f in ("pagefile.sys", "hiberfil.sys", "swapfile.sys"):
+        if view.isfile(f):
+            try:
+                reclaim += view.size(f)
+            except OSError:
+                pass
+    facts["volume"] = {"free_bytes": view.free_bytes(), "reclaimable_bytes": reclaim}
+    fw = get(system.key(cs + "\\Control"), "PEFirmwareType")
+    facts["firmware_type"] = fw if fw in (1, 2) else None
     facts["boot"] = _boot_facts(view, system_partition)
-    facts["storage_controllers"] = _storage_controllers(system, cs)
+    facts["storage_controllers"] = _storage_controllers(system, cs, view, software)
     facts["hives"] = hs.status
     return facts
 
@@ -264,16 +281,38 @@ def parse_bcd(h: Hive) -> dict:
         def el(code: str):
             k = els.subkey(code) if els else None
             return as_python(k.value("Element")) if k is not None and k.value("Element") is not None else None
+        winpe = el("26000022")
         entries.append({"id": o.name, "type": t, "description": el("12000004"), "path": el("12000002"),
-                        "systemroot": el("22000002")})
+                        "systemroot": el("22000002"), "winpe": bool(winpe and (winpe[0] if isinstance(winpe, bytes) else winpe))})
     loaders = [e for e in entries if e["type"] == BCD_OSLOADER]
-    return {"entries": len(entries), "os_loaders": [{k: e[k] for k in ("id", "description", "path", "systemroot")} for e in loaders]}
+    return {"entries": len(entries),
+            "os_loaders": [{k: e[k] for k in ("id", "description", "path", "systemroot", "winpe")} for e in loaders]}
 
 
 STORAGE_CLASSES = {"{4d36e97b-e325-11ce-bfc1-08002be10318}": "SCSIAdapter", "{4d36e96a-e325-11ce-bfc1-08002be10318}": "HDC"}
 
 
-def _storage_controllers(system: Hive, cs: str) -> list[dict]:
+def _storage_controllers(system: Hive, cs: str, view: Optional[SourceView] = None, software: Optional[Hive] = None) -> list[dict]:
+    from x2x.core import peinfo
+    from x2x.core.paths import normalize, to_volume_rel
+    sysroot = get(software.key("Microsoft\\Windows NT\\CurrentVersion"), "SystemRoot") if software else None
+    sysroot = sysroot or "C:\\Windows"
+
+    def driver_company(s) -> Optional[str]:
+        if view is None or s is None:
+            return None
+        from x2x.core.paths import WinEnv
+        env = WinEnv.defaults_x86(sysroot)
+        img = get(s, "ImagePath") or f"System32\\drivers\\{s.name}.sys"
+        rel = to_volume_rel(normalize(img, env, relative_to=sysroot), sysroot[:2])
+        real = view.real(rel) if rel else None
+        if not real:
+            return None
+        try:
+            with open(real, "rb") as f:
+                return peinfo.version_strings(f.read(16 << 20)).get("CompanyName", "")
+        except OSError:
+            return None
     out = []
     enum = system.key(cs + "\\Enum")
     svcs = system.key(cs + "\\Services")
@@ -289,10 +328,15 @@ def _storage_controllers(system: Hive, cs: str) -> list[dict]:
                     continue
                 svc = get(inst, "Service")
                 s = svcs.subkey(svc) if (svcs and svc) else None
+                company = driver_company(s)
+                desc = get(inst, "DeviceDesc") or ""
+                if desc.startswith("@") and ";" in desc:
+                    desc = desc.rsplit(";", 1)[1]
                 out.append({
                     "instance": f"{bus.name}\\{dev.name}\\{inst.name}", "class": STORAGE_CLASSES[cg],
-                    "description": get(inst, "DeviceDesc"), "service": svc,
+                    "description": desc, "service": svc,
                     "service_start": get(s, "Start"), "hardware_ids": get(inst, "HardwareID") or [],
                     "compatible_ids": get(inst, "CompatibleIDs") or [],
+                    "driver_company": company, "driver_microsoft": None if company is None else company.lower().startswith("microsoft"),
                 })
     return out

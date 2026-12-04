@@ -27,6 +27,9 @@ CHECK_REASONS = {
     "scope.pending_reboot": "Windows has pending updates or file operations. Reboot (and shut down fully) first.",
     "scope.dirty_hive": "A registry hive is dirty and its transaction logs can't be replayed.",
     "scope.free_space": "Not enough free space on the OS volume for the x64 system files.",
+    "scope.edition": "This edition isn't in the supported matrix (Home, Pro, Enterprise, Education, LTSB/LTSC).",
+    "scope.domain_joined": "Domain-joined machines are beta: the machine account and cached credentials are carried but unverified.",
+    "scope.live_check_needed": "Some facts can only be confirmed by running the assessment on the machine itself (x2x assess --live).",
     "scope.no_windows": "No Windows installation found.",
 }
 
@@ -35,7 +38,8 @@ ITEM_REASONS: dict[str, tuple[str, str, list[str]]] = {
     "app.win32": ("migrates", "32-bit application; relocated to Program Files (x86) and runs under WOW64.", []),
     "app.msi": ("migrates", "32-bit MSI-installed application; Windows Installer registration is kept consistent.", []),
     "app.msi_no_cache": ("migrates_with_caveats", "MSI package isn't in the Installer cache; repair/uninstall may ask for the original media.", []),
-    "app.uwp": ("wont_work", "Store/UWP app packages are architecture-specific.", ["Reinstall from the Microsoft Store."]),
+    "store.uwp_app": ("wont_work", "Store/UWP app packages are architecture-specific; user-installed ones must be reinstalled.", ["Reinstall from the Microsoft Store."]),
+    "app.is_16bit": ("wont_work", "The application's programs are 16-bit (Win16/DOS); x64 Windows has no NTVDM.", ["otvdm/winevdm (Win16)", "DOSBox / DOSBox-X (DOS)", "A 32-bit Windows VM (e.g. via Rehome)"]),
     "app.has_kernel_driver": ("migrates_with_caveats", "Application works but its 32-bit kernel driver won't load on x64.", ["Install the vendor's x64 version."]),
     "app.has_inproc_plugin": ("migrates_with_caveats", "Application works but its 32-bit plugin for 64-bit Windows components won't load.", ["Install the vendor's x64 version for full integration."]),
     "app.security_product": ("needs_action", "Antivirus/VPN/firewall products hook the kernel and don't survive an architecture change.", ["Uninstall before conversion; install the x64 version afterwards."]),
@@ -54,7 +58,7 @@ ITEM_REASONS: dict[str, tuple[str, str, list[str]]] = {
     "inproc.ime_tsf": ("wont_work", "32-bit IME / text service: not usable by 64-bit apps.", ["Vendor x64 version."]),
     "inproc.winsock_lsp": ("wont_work", "32-bit Winsock LSP/namespace provider: 64-bit processes need a 64-bit provider.", ["Vendor x64 version."]),
     "inproc.lsa_package": ("wont_work", "32-bit LSA authentication/notification package or password filter: lsass is 64-bit.", ["Vendor x64 version."]),
-    "inproc.appinit_dll": ("wont_work", "32-bit AppInit_DLLs entry: only loaded into 32-bit processes on x64.", []),
+    "inproc.appinit_dll": ("migrates_with_caveats", "32-bit AppInit_DLLs entry: on x64 it loads only into 32-bit processes (and not at all with Secure Boot on).", []),
     "inproc.winlogon_notify": ("wont_work", "32-bit Winlogon notification package: winlogon is 64-bit.", ["Vendor x64 version."]),
     "inproc.bho": ("migrates_with_caveats", "32-bit browser helper object: only loads in 32-bit Internet Explorer.", []),
     "com.complus_catalog": ("needs_action", "COM+ application: the COM+ catalog can't cross architectures (KB 2481190); re-import it after conversion.", ["Export from Component Services before, import after."]),

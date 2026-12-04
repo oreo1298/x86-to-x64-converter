@@ -164,7 +164,12 @@ def infer_from_name(acpi_name: str) -> CpuFacts:
         f.flags = {"lm": False}
         f.notes.append("CPU model is known not to support x64")
     elif any(re.search(p, brand) for p in _CORE2_PLUS):
-        f.flags = {"lm": True, "cx16": True, "lahf_lm": True}
+        amd = (f.vendor or "").startswith("AuthenticAMD") or bool(re.search(r"AMD|Ryzen|Phenom|Athlon|FX\(tm\)", brand))
+        # Every AMD family matched here (K10 and later) has PREFETCHW; for Intel the bit's
+        # absence before Broadwell is harmless (see evaluate), so record False.
+        f.flags = {"lm": True, "cx16": True, "lahf_lm": True, "prefetchw": amd}
+        if not f.vendor:
+            f.vendor = "AuthenticAMD" if amd else "GenuineIntel"
         f.notes.append("CPU family supports x64, CX16 and LAHF/SAHF (inferred from model name; verify live)")
     else:
         f.notes.append("can't infer x64 support from the model name; run the live check on the machine")
@@ -201,7 +206,9 @@ def evaluate(f: CpuFacts) -> list[tuple[str, CpuVerdict]]:
         out.append(("cpu.prefetchw", CpuVerdict("pass", None, "PREFETCHW: supported")))
     elif v is False and intel:
         out.append(("cpu.prefetchw", CpuVerdict("pass", None,
-                                                "PREFETCHW: not reported by CPUID; normal for Intel before Broadwell, and Windows 10 x64 runs on these CPUs")))
+                                                "PREFETCHW: not reported; normal for Intel before Broadwell, and Windows 10 x64 runs on these CPUs"
+                                                if f.source == "cpuid" else
+                                                "PREFETCHW: not needed for this Intel CPU family (Windows 10 x64 runs on Intel CPUs that don't report it)")))
     elif v is False:
         out.append(("cpu.prefetchw", CpuVerdict("fail", "cpu.no_prefetchw", "PREFETCHW: NOT supported; x64 Windows 10 can't run on this CPU")))
     else:

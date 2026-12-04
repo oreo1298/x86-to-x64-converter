@@ -1,0 +1,837 @@
+{
+ "checks": [
+  {
+   "id": "scope.hives",
+   "message": "Registry hives are readable",
+   "status": "pass"
+  },
+  {
+   "id": "scope.arch",
+   "message": "32-bit (x86) Windows",
+   "status": "pass"
+  },
+  {
+   "id": "scope.version",
+   "message": "Windows 10 Pro 22H2 build 19045.5131",
+   "status": "pass"
+  },
+  {
+   "id": "scope.domain",
+   "message": "Not domain-joined",
+   "status": "pass"
+  },
+  {
+   "id": "state.pending",
+   "message": "No pending reboot operations",
+   "status": "pass"
+  },
+  {
+   "id": "state.hibernation",
+   "message": "Not hibernated",
+   "status": "pass"
+  },
+  {
+   "id": "disk.layout",
+   "message": "Disk not inspected: pass --device (raw disk or image) to check partitioning, BitLocker and the NTFS dirty bit",
+   "status": "skip"
+  },
+  {
+   "id": "boot.multiboot",
+   "message": "One Windows boot entry",
+   "status": "pass"
+  },
+  {
+   "id": "firmware.type",
+   "message": "Legacy BIOS boot",
+   "status": "pass"
+  },
+  {
+   "id": "cpu.long_mode",
+   "message": "64-bit long mode: supported [offline-inferred: Intel(R) Core(TM) i5-2400 CPU @ 3.10GHz]",
+   "status": "pass"
+  },
+  {
+   "id": "cpu.cmpxchg16b",
+   "message": "CMPXCHG16B: supported [offline-inferred: Intel(R) Core(TM) i5-2400 CPU @ 3.10GHz]",
+   "status": "pass"
+  },
+  {
+   "id": "cpu.lahf_sahf",
+   "message": "LAHF/SAHF in 64-bit mode: supported [offline-inferred: Intel(R) Core(TM) i5-2400 CPU @ 3.10GHz]",
+   "status": "pass"
+  },
+  {
+   "id": "cpu.prefetchw",
+   "message": "PREFETCHW: not needed for this Intel CPU family (Windows 10 x64 runs on Intel CPUs that don't report it) [offline-inferred: Intel(R) Core(TM) i5-2400 CPU @ 3.10GHz]",
+   "status": "pass"
+  },
+  {
+   "id": "storage.boot_driver",
+   "message": "Boot storage controller(s) have inbox x64 drivers: storahci",
+   "status": "pass"
+  },
+  {
+   "id": "volume.free_space",
+   "message": "64.0 GiB available (64.0 free + 0.0 in pagefile/hiberfil/swapfile), 20.0 GiB needed",
+   "status": "pass"
+  },
+  {
+   "id": "target.image",
+   "message": "No target image given: checked at plan time (--image install.wim --index N)",
+   "status": "skip"
+  }
+ ],
+ "generated_at": null,
+ "items": [
+  {
+   "alternatives": [
+    "Install the vendor's x64 version."
+   ],
+   "detail": "machine",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AcmeSuite"
+   ],
+   "id": "app:acmesuite",
+   "kind": "application",
+   "name": "Acme Suite",
+   "outcome": "migrates_with_caveats",
+   "path": "C:\\Program Files\\Acme",
+   "publisher": "Acme Corp",
+   "reason": "Application works but its 32-bit kernel driver won't load on x64.",
+   "reason_code": "app.has_kernel_driver",
+   "related": [
+    "driver:acmeflt",
+    "driver:acmevd",
+    "plugin:credential_provider:{a1c0e000-0000-4000-8000-00000000ac03}",
+    "plugin:lsa_package:acmepwf",
+    "plugin:print_driver:acme laserjet 9000",
+    "plugin:print_monitor:acme port monitor",
+    "plugin:shell_extension:{a1c0e000-0000-4000-8000-00000000ac01}",
+    "plugin:shell_extension:{a1c0e000-0000-4000-8000-00000000ac02}",
+    "plugin:winsock_lsp:acmelsp.dll",
+    "service:acmeshared",
+    "service:acmesvc"
+   ],
+   "version": "4.2"
+  },
+  {
+   "alternatives": [],
+   "detail": "user S-1-5-21-1111111111-2222222222-3333333333-1001",
+   "evidence": [
+    "HKU\\S-1-5-21-1111111111-2222222222-3333333333-1001\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AliceTool"
+   ],
+   "id": "app:hku:s-1-5-21-1111111111-2222222222-3333333333-1001:alicetool",
+   "kind": "application",
+   "name": "Alice Tool",
+   "outcome": "migrates",
+   "path": "C:\\Users\\alice\\AppData\\Local\\AliceTool",
+   "publisher": "Tiny Dev",
+   "reason": "32-bit application; relocated to Program Files (x86) and runs under WOW64.",
+   "reason_code": "app.win32"
+  },
+  {
+   "alternatives": [
+    "otvdm/winevdm (Win16)",
+    "DOSBox / DOSBox-X (DOS)",
+    "A 32-bit Windows VM (e.g. via Rehome)"
+   ],
+   "detail": "machine",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OldApp"
+   ],
+   "id": "app:oldapp",
+   "kind": "application",
+   "name": "Old App 3.1",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\OldApp",
+   "reason": "The application's programs are 16-bit (Win16/DOS); x64 Windows has no NTVDM.",
+   "reason_code": "app.is_16bit",
+   "related": [
+    "x16:program files\\oldapp"
+   ]
+  },
+  {
+   "alternatives": [],
+   "detail": "machine",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{11111111-2222-3333-4444-555555555555}"
+   ],
+   "id": "app:{11111111-2222-3333-4444-555555555555}",
+   "kind": "application",
+   "name": "Contoso Tool",
+   "outcome": "migrates",
+   "path": "C:\\Program Files\\Contoso",
+   "publisher": "Contoso Ltd",
+   "reason": "32-bit MSI-installed application; Windows Installer registration is kept consistent.",
+   "reason_code": "app.msi",
+   "version": "2.0"
+  },
+  {
+   "alternatives": [],
+   "detail": "machine, no Installer registration found for the product code",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{66666666-7777-8888-9999-AAAAAAAAAAAA}"
+   ],
+   "id": "app:{66666666-7777-8888-9999-aaaaaaaaaaaa}",
+   "kind": "application",
+   "name": "Fabrikam Viewer",
+   "outcome": "migrates_with_caveats",
+   "publisher": "Fabrikam",
+   "reason": "MSI package isn't in the Installer cache; repair/uninstall may ask for the original media.",
+   "reason_code": "app.msi_no_cache"
+  },
+  {
+   "alternatives": [
+    "Install the vendor's x64 driver, or supply one to x2x with --driver."
+   ],
+   "detail": "start=boot, group=FSFilter Anti-Virus",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\acmeflt"
+   ],
+   "id": "driver:acmeflt",
+   "kind": "driver",
+   "name": "Acme Filter",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\drivers\\acmeflt.sys",
+   "publisher": "Acme Corp",
+   "reason": "32-bit kernel/filesystem/filter driver: x64 Windows loads only x64 drivers.",
+   "reason_code": "driver.kernel_x86",
+   "related": [
+    "app:acmesuite",
+    "security:acme antivirus"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Install the vendor's x64 driver, or supply one to x2x with --driver."
+   ],
+   "detail": "start=demand",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\acmevd"
+   ],
+   "id": "driver:acmevd",
+   "kind": "driver",
+   "name": "acmevd",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\Acme\\acmevd.sys",
+   "publisher": "Acme Corp",
+   "reason": "32-bit kernel/filesystem/filter driver: x64 Windows loads only x64 drivers.",
+   "reason_code": "driver.kernel_x86",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Install the vendor's x64 driver, or supply one to x2x with --driver."
+   ],
+   "detail": "start=disabled, disabled: won't matter unless re-enabled",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\oldvd"
+   ],
+   "id": "driver:oldvd",
+   "kind": "driver",
+   "name": "oldvd",
+   "outcome": "info",
+   "path": "C:\\Windows\\System32\\drivers\\oldvd.sys",
+   "publisher": "Old Virtual Drive Inc",
+   "reason": "32-bit kernel/filesystem/filter driver: x64 Windows loads only x64 drivers.",
+   "reason_code": "driver.kernel_x86",
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [],
+   "detail": "C:\\Program Files\\Acme",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Session Manager\\Environment"
+   ],
+   "id": "env:acme_home",
+   "kind": "environment",
+   "name": "ACME_HOME",
+   "outcome": "migrates",
+   "reason": "Environment variable; paths rewritten.",
+   "reason_code": "env.var"
+  },
+  {
+   "alternatives": [],
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Session Manager\\Environment\\Path"
+   ],
+   "id": "env:path:c:\\tools\\bin",
+   "kind": "environment",
+   "name": "Path entry C:\\Tools\\bin",
+   "outcome": "migrates",
+   "path": "C:\\Tools\\bin",
+   "reason": "Environment variable; paths rewritten.",
+   "reason_code": "env.var"
+  },
+  {
+   "alternatives": [],
+   "detail": "ip=192.168.50.10 mask=255.255.255.0 gw=192.168.50.1 dns=192.168.50.1; device PCI\\VEN_8086&DEV_100E&SUBSYS_11001AF4&REV_03\\3&267a616a&0&18",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\Tcpip\\Parameters\\Interfaces\\{6E1B1F4E-2C1D-4B8A-9C9D-0123456789AB}"
+   ],
+   "id": "net:{6e1b1f4e-2c1d-4b8a-9c9d-0123456789ab}",
+   "kind": "network",
+   "name": "Intel(R) PRO/1000 MT Network Connection",
+   "outcome": "migrates",
+   "reason": "Static network configuration; reapplied at first boot by MAC address.",
+   "reason_code": "netcfg.static"
+  },
+  {
+   "alternatives": [],
+   "detail": "driver: SQL Server",
+   "evidence": [
+    "HKLM\\SOFTWARE\\ODBC\\ODBC.INI\\AcmeDB"
+   ],
+   "id": "odbc:hklm\\software\\odbc\\odbc.ini:acmedb",
+   "kind": "odbc",
+   "name": "AcmeDB",
+   "outcome": "migrates",
+   "reason": "32-bit ODBC DSN; stays in the 32-bit ODBC view (SysWOW64\\odbcad32.exe).",
+   "reason_code": "odbc.dsn32"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SOFTWARE\\Classes\\CLSID\\{A1C0E000-0000-4000-8000-00000000AC03}",
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\Credential Providers\\{A1C0E000-0000-4000-8000-00000000AC03}"
+   ],
+   "id": "plugin:credential_provider:{a1c0e000-0000-4000-8000-00000000ac03}",
+   "kind": "plugin",
+   "name": "Acme credential provider",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\acmecp.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit credential provider: LogonUI is 64-bit.",
+   "reason_code": "inproc.credential_provider",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Lsa\\Notification Packages"
+   ],
+   "id": "plugin:lsa_package:acmepwf",
+   "kind": "plugin",
+   "name": "acmepwf",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\acmepwf.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit LSA authentication/notification package or password filter: lsass is 64-bit.",
+   "reason_code": "inproc.lsa_package",
+   "related": [
+    "app:acmesuite"
+   ]
+  },
+  {
+   "alternatives": [
+    "Install the x64 driver; x2x recreates the queue at first boot when one is available."
+   ],
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Print\\Environments\\Windows NT x86\\Drivers\\Version-3\\Acme LaserJet 9000"
+   ],
+   "id": "plugin:print_driver:acme laserjet 9000",
+   "kind": "plugin",
+   "name": "Acme LaserJet 9000",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\spool\\drivers\\w32x86\\3\\acmeprn.dll",
+   "publisher": "Acme",
+   "reason": "32-bit printer driver: the spooler is 64-bit.",
+   "reason_code": "inproc.print_driver",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Print\\Monitors\\Acme Port Monitor"
+   ],
+   "id": "plugin:print_monitor:acme port monitor",
+   "kind": "plugin",
+   "name": "Acme Port Monitor",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\acmemon.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit port monitor: the spooler is 64-bit.",
+   "reason_code": "inproc.print_monitor",
+   "related": [
+    "app:acmesuite"
+   ]
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SOFTWARE\\Classes\\CLSID\\{A1C0E000-0000-4000-8000-00000000AC01}",
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved"
+   ],
+   "id": "plugin:shell_extension:{a1c0e000-0000-4000-8000-00000000ac01}",
+   "kind": "plugin",
+   "name": "Acme Shell Extension",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\Acme\\acmeshell.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit Explorer shell extension: 64-bit Explorer can't load it (still works in 32-bit apps' dialogs).",
+   "reason_code": "inproc.shell_extension",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SOFTWARE\\Classes\\CLSID\\{A1C0E000-0000-4000-8000-00000000AC02}",
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ShellIconOverlayIdentifiers\\ AcmeOverlay"
+   ],
+   "id": "plugin:shell_extension:{a1c0e000-0000-4000-8000-00000000ac02}",
+   "kind": "plugin",
+   "name": "Acme shell extension",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\Acme\\acmeshell.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit Explorer shell extension: 64-bit Explorer can't load it (still works in 32-bit apps' dialogs).",
+   "reason_code": "inproc.shell_extension",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\WinSock2\\Parameters\\Protocol_Catalog9"
+   ],
+   "id": "plugin:winsock_lsp:acmelsp.dll",
+   "kind": "plugin",
+   "name": "Acme web shield LSP",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\Acme\\acmelsp.dll",
+   "publisher": "Acme Corp",
+   "reason": "32-bit Winsock LSP/namespace provider: 64-bit processes need a 64-bit provider.",
+   "reason_code": "inproc.winsock_lsp",
+   "related": [
+    "app:acmesuite"
+   ]
+  },
+  {
+   "alternatives": [],
+   "detail": "driver: Acme LaserJet 9000; port: IP_10.0.0.5",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Print\\Printers\\Acme LaserJet 9000"
+   ],
+   "id": "printer:acme laserjet 9000",
+   "kind": "printer",
+   "name": "Acme LaserJet 9000",
+   "outcome": "migrates_with_caveats",
+   "reason": "Printer queue; recreated at first boot with an x64 driver.",
+   "reason_code": "printer.queue",
+   "related": [
+    "plugin:print_driver:acme laserjet 9000"
+   ]
+  },
+  {
+   "alternatives": [],
+   "detail": "\"C:\\Program Files\\Acme\\acmetray.exe\" /min",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"
+   ],
+   "id": "run:hklm\\software\\microsoft\\windows\\currentversion\\run:acmetray",
+   "kind": "startup",
+   "name": "AcmeTray",
+   "outcome": "migrates",
+   "path": "C:\\Program Files\\Acme\\acmetray.exe",
+   "publisher": "Acme Corp",
+   "reason": "Run/RunOnce entry; path rewritten.",
+   "reason_code": "run.entry"
+  },
+  {
+   "alternatives": [],
+   "detail": "C:\\Users\\alice\\AppData\\Local\\AliceTool\\tool.exe --tray",
+   "evidence": [
+    "HKU\\S-1-5-21-1111111111-2222222222-3333333333-1001\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+   ],
+   "id": "run:hku\\s-1-5-21-1111111111-2222222222-3333333333-1001\\software\\microsoft\\windows\\currentversion\\run:alicetool",
+   "kind": "startup",
+   "name": "AliceTool",
+   "outcome": "migrates",
+   "path": "C:\\Users\\alice\\AppData\\Local\\AliceTool\\tool.exe",
+   "publisher": "Tiny Dev",
+   "reason": "Run/RunOnce entry; path rewritten.",
+   "reason_code": "run.entry"
+  },
+  {
+   "alternatives": [
+    "Uninstall before conversion; install the x64 version afterwards."
+   ],
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Security Center\\Provider\\Av\\{A1C0E000-0000-4000-8000-00000000AC09}"
+   ],
+   "id": "security:acme antivirus",
+   "kind": "application",
+   "name": "Acme Antivirus",
+   "outcome": "needs_action",
+   "reason": "Antivirus/VPN/firewall products hook the kernel and don't survive an architecture change.",
+   "reason_code": "app.security_product",
+   "related": [
+    "driver:acmeflt"
+   ]
+  },
+  {
+   "alternatives": [
+    "Install the vendor's x64 version."
+   ],
+   "detail": "start=auto",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\AcmeShared"
+   ],
+   "id": "service:acmeshared",
+   "kind": "service",
+   "name": "AcmeShared",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\Acme\\acmesvc.dll",
+   "publisher": "Acme Corp",
+   "reason": "svchost-hosted ServiceDll: 64-bit svchost can't load a 32-bit DLL.",
+   "reason_code": "service.svchost_dll",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [],
+   "detail": "start=auto",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Services\\AcmeSvc"
+   ],
+   "id": "service:acmesvc",
+   "kind": "service",
+   "name": "Acme Service",
+   "outcome": "migrates",
+   "path": "C:\\Program Files\\Acme\\acmesvc.exe",
+   "publisher": "Acme Corp",
+   "reason": "32-bit Win32 service; image path rewritten, runs under WOW64.",
+   "reason_code": "service.win32",
+   "related": [
+    "app:acmesuite"
+   ],
+   "version": "1.0.0.0"
+  },
+  {
+   "alternatives": [],
+   "detail": "versions 1.0.0.0",
+   "evidence": [
+    "%SystemRoot%\\WinSxS\\Manifests"
+   ],
+   "id": "sxs:acme.runtime",
+   "kind": "sxs",
+   "name": "acme.runtime",
+   "outcome": "migrates_with_caveats",
+   "reason": "Side-by-side (WinSxS) x86 assembly; reinstalled at first boot from its redistributable where possible.",
+   "reason_code": "sxs.assembly"
+  },
+  {
+   "alternatives": [],
+   "detail": "versions 9.0.30729.9625",
+   "evidence": [
+    "%SystemRoot%\\WinSxS\\Manifests"
+   ],
+   "id": "sxs:microsoft.vc90.crt",
+   "kind": "sxs",
+   "name": "microsoft.vc90.crt",
+   "outcome": "migrates_with_caveats",
+   "reason": "Side-by-side (WinSxS) x86 assembly; reinstalled at first boot from its redistributable where possible.",
+   "reason_code": "sxs.assembly"
+  },
+  {
+   "alternatives": [],
+   "detail": "C:\\Program Files\\Acme\\acmesvc.exe /quiet",
+   "evidence": [
+    "%SystemRoot%\\System32\\Tasks\\AcmeUpdate"
+   ],
+   "id": "task:\\acmeupdate",
+   "kind": "task",
+   "name": "\\AcmeUpdate",
+   "outcome": "migrates",
+   "publisher": "Acme",
+   "reason": "Scheduled task; re-registered with rewritten paths at first boot.",
+   "reason_code": "task.custom"
+  },
+  {
+   "alternatives": [],
+   "detail": "C:\\Tools\\bin\\backup.cmd /quiet",
+   "evidence": [
+    "%SystemRoot%\\System32\\Tasks\\Nightly Backup"
+   ],
+   "id": "task:\\nightly backup",
+   "kind": "task",
+   "name": "\\Nightly Backup",
+   "outcome": "migrates_with_caveats",
+   "publisher": "alice",
+   "reason": "Scheduled task with stored credentials; carried with its credential vault (verify after conversion).",
+   "reason_code": "task.stored_credentials"
+  },
+  {
+   "alternatives": [
+    "Reinstall from the Microsoft Store."
+   ],
+   "detail": "user S-1-5-21-1111111111-2222222222-3333333333-1001; package SomeVendor.CoolApp_1.0.0.0_x86__abcdefghijk01",
+   "evidence": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\S-1-5-21-1111111111-2222222222-3333333333-1001\\SomeVendor.CoolApp_1.0.0.0_x86__abcdefghijk01"
+   ],
+   "id": "uwp:s-1-5-21-1111111111-2222222222-3333333333-1001:somevendor.coolapp_abcdefghijk01",
+   "kind": "uwp",
+   "name": "SomeVendor.CoolApp",
+   "outcome": "wont_work",
+   "reason": "Store/UWP app packages are architecture-specific; user-installed ones must be reinstalled.",
+   "reason_code": "store.uwp_app"
+  },
+  {
+   "alternatives": [
+    "DOSBox / DOSBox-X",
+    "A 32-bit Windows VM (e.g. via Rehome)"
+   ],
+   "detail": "1 16-bit program(s): GAME.EXE",
+   "files": [
+    "C:\\DOSGAMES\\GAME.EXE"
+   ],
+   "id": "x16:dosgames",
+   "kind": "program16",
+   "name": "C:\\DOSGAMES",
+   "outcome": "wont_work",
+   "path": "C:\\DOSGAMES",
+   "reason": "DOS program (MZ): x64 Windows has no NTVDM.",
+   "reason_code": "x16.dos_mz"
+  },
+  {
+   "alternatives": [
+    "otvdm/winevdm",
+    "A 32-bit Windows VM (e.g. via Rehome)"
+   ],
+   "detail": "3 16-bit program(s): DOSUTIL.EXE, OLDAPP.EXE, SETUP.COM",
+   "files": [
+    "C:\\Program Files\\OldApp\\DOSUTIL.EXE",
+    "C:\\Program Files\\OldApp\\OLDAPP.EXE",
+    "C:\\Program Files\\OldApp\\SETUP.COM"
+   ],
+   "id": "x16:program files\\oldapp",
+   "kind": "program16",
+   "name": "C:\\Program Files\\OldApp",
+   "outcome": "wont_work",
+   "path": "C:\\Program Files\\OldApp",
+   "reason": "16-bit Windows program (NE): x64 Windows has no NTVDM.",
+   "reason_code": "x16.ne_executable",
+   "related": [
+    "app:oldapp"
+   ]
+  }
+ ],
+ "mode": "offline",
+ "notes": [],
+ "schema": "x2x.assessment",
+ "schema_version": "1.0",
+ "source": {
+  "boot": {
+   "bcd": {
+    "entries": 3,
+    "os_loaders": [
+     {
+      "description": "Windows 10",
+      "id": "{0b5f7a3e-1111-11ef-9c2a-a1b2c3d4e5f6}",
+      "path": "\\Windows\\system32\\winload.exe",
+      "systemroot": "\\Windows",
+      "winpe": false
+     },
+     {
+      "description": "Windows Recovery Environment",
+      "id": "{0b5f7a3f-1111-11ef-9c2a-a1b2c3d4e5f6}",
+      "path": "\\Windows\\system32\\winload.exe",
+      "systemroot": "\\Windows",
+      "winpe": true
+     }
+    ]
+   },
+   "bcd_location": "os_volume",
+   "bootmgr_present": true,
+   "winre": {
+    "bcd_id": "{0b5f7a3f-1111-11ef-9c2a-a1b2c3d4e5f6}",
+    "install_state": "1",
+    "location": "\\Recovery\\WindowsRE",
+    "partition_offset": "1048576"
+   }
+  },
+  "control_set": "ControlSet001",
+  "cpu": {
+   "brand": "Intel(R) Core(TM) i5-2400 CPU @ 3.10GHz",
+   "family": 6,
+   "flags": {
+    "cx16": true,
+    "lahf_lm": true,
+    "lm": true,
+    "prefetchw": false
+   },
+   "model": 42,
+   "notes": [
+    "CPU family supports x64, CX16 and LAHF/SAHF (inferred from model name; verify live)"
+   ],
+   "recorded_names": [
+    "GenuineIntel_-_x86_Family_6_Model_42_-_Intel(R)_Core(TM)_i5-2400_CPU_@_3.10GHz"
+   ],
+   "source": "offline-inferred",
+   "stepping": null,
+   "vendor": "GenuineIntel"
+  },
+  "disk": {
+   "inspected": false
+  },
+  "firmware_type": "bios",
+  "hives": {
+   "DEFAULT": {
+    "path": "Windows\\System32\\config\\DEFAULT",
+    "state": "clean",
+    "version": "1.5"
+   },
+   "NTUSER.DAT:S-1-5-21-1111111111-2222222222-3333333333-1001": {
+    "path": "Users\\alice\\NTUSER.DAT",
+    "state": "clean",
+    "version": "1.5"
+   },
+   "SAM": {
+    "path": "Windows\\System32\\config\\SAM",
+    "state": "clean",
+    "version": "1.5"
+   },
+   "SECURITY": {
+    "path": "Windows\\System32\\config\\SECURITY",
+    "state": "clean",
+    "version": "1.5"
+   },
+   "SOFTWARE": {
+    "path": "Windows\\System32\\config\\SOFTWARE",
+    "state": "clean",
+    "version": "1.5"
+   },
+   "SYSTEM": {
+    "path": "Windows\\System32\\config\\SYSTEM",
+    "state": "clean",
+    "version": "1.5"
+   }
+  },
+  "identity": {
+   "computer_name": "X2X-GOLDEN",
+   "domain_joined": false,
+   "domain_suffix": "",
+   "hostname": "X2X-GOLDEN",
+   "machine_guid": "0f0e0d0c-0b0a-4909-8807-060504030201",
+   "time_zone": "Mountain Standard Time"
+  },
+  "os": {
+   "arch": "x86",
+   "build": 19045,
+   "build_lab": "19041.1.x86fre.vb_release.191206-1406",
+   "composition_edition_id": "Enterprise",
+   "display_version": "22H2",
+   "edition_id": "Professional",
+   "insider": false,
+   "installation_type": "Client",
+   "product_key": {
+    "generic": true,
+    "last5": "3V66T",
+    "present": true
+   },
+   "product_name": "Windows 10 Pro",
+   "ubr": 5131
+  },
+  "pending": [],
+  "power": {
+   "hiberboot_enabled": 0,
+   "hiberfil": "clean"
+  },
+  "storage_controllers": [
+   {
+    "class": "HDC",
+    "compatible_ids": [],
+    "description": "Standard SATA AHCI Controller",
+    "driver_company": "Microsoft Corporation",
+    "driver_microsoft": true,
+    "hardware_ids": [
+     "PCI\\VEN_8086&DEV_2922&SUBSYS_11001AF4&REV_02",
+     "PCI\\VEN_8086&DEV_2922"
+    ],
+    "instance": "PCI\\VEN_8086&DEV_2922&SUBSYS_11001AF4&REV_02\\3&267a616a&0&FA",
+    "service": "storahci",
+    "service_start": 0
+   }
+  ],
+  "users": [
+   {
+    "profile": "C:\\Windows\\system32\\config\\systemprofile",
+    "sid": "S-1-5-18"
+   },
+   {
+    "profile": "C:\\Users\\alice",
+    "sid": "S-1-5-21-1111111111-2222222222-3333333333-1001"
+   }
+  ],
+  "volume": {
+   "free_bytes": 68719476736,
+   "reclaimable_bytes": 8192
+  },
+  "windows_found": true
+ },
+ "summary": {
+  "blockers": [],
+  "checks": {
+   "pass": 14,
+   "skip": 2
+  },
+  "items_by_kind": {
+   "application": 6,
+   "driver": 3,
+   "environment": 2,
+   "network": 1,
+   "odbc": 1,
+   "plugin": 7,
+   "printer": 1,
+   "program16": 2,
+   "service": 2,
+   "startup": 2,
+   "sxs": 2,
+   "task": 2,
+   "uwp": 1
+  },
+  "items_by_outcome": {
+   "info": 1,
+   "migrates": 10,
+   "migrates_with_caveats": 6,
+   "needs_action": 1,
+   "wont_work": 14
+  },
+  "wont_work": 14
+ },
+ "target": null,
+ "tool": {
+  "name": "x2x",
+  "version": "0.1.0.dev0"
+ },
+ "verdict": "ok"
+}

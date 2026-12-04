@@ -30,6 +30,7 @@ if sys.platform == "win32":
     adv.RegFlushKey.argtypes = [HKEY]
     adv.RegCloseKey.argtypes = [HKEY]
     adv.RegLoadKeyW.argtypes = [HKEY, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    adv.RegSaveKeyExW.argtypes = [HKEY, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD]
     adv.RegUnLoadKeyW.argtypes = [HKEY, wintypes.LPCWSTR]
     adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
     adv.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
@@ -141,10 +142,17 @@ def test_windows_loads_our_hive(tmp_path):
         win = dump(hk)
     mine = ours(data)
     assert set(win) == set(mine)
-    diffs = [(k, win[k], mine[k]) for k in mine if win[k] != mine[k]]
-    # Print the big-data edge case explicitly: settles the hivex disagreement.
-    print("edge1 length per Windows:", len(win["Values"]["values"]["edge1"][1]))
-    assert not diffs, diffs[:3]
+    diffs = []
+    for k in sorted(mine):
+        wv, mv = win[k]["values"], mine[k]["values"]
+        for vn in sorted(set(wv) | set(mv)):
+            if wv.get(vn) != mv.get(vn):
+                diffs.append((k, vn, "missing in Windows' view (self-healed away?)" if vn not in wv else
+                              f"Windows: type {wv[vn][0]} len {len(wv[vn][1])}; ours: type {mv.get(vn, (None, b''))[0]} len {len(mv.get(vn, (None, b''))[1])}"))
+        if win[k]["class"] != mine[k]["class"]:
+            diffs.append((k, "(class)", f"{win[k]['class']!r} != {mine[k]['class']!r}"))
+    print("edge1 per Windows:", len(win["Values"]["values"].get("edge1", (0, b""))[1]), "bytes")
+    assert not diffs, diffs[:10]
 
 
 def test_windows_loads_our_rewritten_minor3_hive(tmp_path):
@@ -190,9 +198,28 @@ def test_we_read_windows_written_hive(tmp_path):
             _chk(adv.RegSetValueExW(sub, "edge1", 0, 3, edge, len(edge)), "RegSetValueExW")
             adv.RegCloseKey(sub)
         _chk(adv.RegFlushKey(hk), "RegFlushKey")
+        enable_privilege("SeBackupPrivilege")
+        latest = tmp_path / "win-latest.hiv"
+        _chk(adv.RegSaveKeyExW(hk, str(latest), None, 2), "RegSaveKeyExW(REG_LATEST_FORMAT)")
     finally:
         adv.RegCloseKey(hk)
     h = Hive.open(str(p))
+    hl = Hive.open(str(latest))
+    print("RegSaveKeyEx(REG_LATEST_FORMAT) wrote version", hl.base.major, hl.base.minor)
+    # Record how Windows lays out big data (segment cell sizes), for DESIGN.md section 14.
+    k = hl.key("Control\\Lsa\\JD")
+    assert len(k.value("edge1").data) == 16345 and k.value("big").data == bytes(range(256)) * 100
+    h_ = h
+    h = hl
+    for vn in ("big", "edge1"):
+        vk = h.cell(k.value_offsets()[[v.name for v in k.values()].index(vn)])
+        size, doff = struct.unpack_from("<II", vk, 4)
+        db = h.cell(doff)
+        if bytes(db[:2]) == b"db":
+            n, lst = struct.unpack_from("<HI", db, 2)
+            segs = struct.unpack_from(f"<{n}I", h.cell(lst), 0)
+            print(f"windows big data {vn}: {size} bytes, {n} segments, cell data sizes", [len(h.cell(sg)) for sg in segs])
+    h = h_
     for name, cls in (("JD", "c2e4a6f0"), ("Skew1", "8be1e2f1"), ("GBG", "0a2b3c4d"), ("Data", "deadbeef")):
         k = h.key("Control\\Lsa\\" + name)
         assert k is not None and k.class_name == cls
