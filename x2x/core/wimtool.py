@@ -97,3 +97,10 @@ def extract(wim: str, index: int, paths: Iterable[str], dest: str, *, wimlib: Op
     args += ["/" + p.replace("\\", "/").lstrip("/") for p in paths]
     args += [f"--dest-dir={dest}", "--no-acls", "--nullglob"]
     _run(args, wimlib)
+
+
+def apply(wim: str, index: int, dest: str, *, extra: Iterable[str] = (), wimlib: Optional[str] = None) -> None:
+    """Apply an image to `dest`: a directory (WinPE: the drive root) or, on Linux, an unmounted NTFS
+    device (NTFS-3G mode, D-003). In directory mode wimlib merges into existing folders without a
+    word, so the executor first checks that none of the image's top-level entries exist."""
+    _run(["apply", wim, str(index), dest, *extra], wimlib)

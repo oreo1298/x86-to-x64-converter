@@ -117,6 +117,17 @@ def cmd_plan(a: argparse.Namespace) -> int:
         for r in e.reasons:
             print(f"  - {r}", file=sys.stderr)
         return EXIT_BLOCKED
+    # Replay every op on an in-memory copy of the volume (the M4 executor, VirtualVolume):
+    # a plan whose preconditions don't hold all the way through is reported, never executed.
+    from x2x.plan.files import ViewListing
+    from x2x.stage.executor import StageError, dry_run
+    from x2x.stage.volume import VolumeError
+    replay_error = None
+    try:
+        replay = dry_run(plan.doc, plan.sha256(), ViewListing(view), listing, hives=plan.hives,
+                         system_listing=ViewListing(sysp) if sysp is not None else None)
+    except (StageError, VolumeError) as e:
+        replay_error = str(e)
     if a.out:
         os.makedirs(a.out, exist_ok=True)
         with open(os.path.join(a.out, "plan.json"), "wb") as f:
@@ -132,6 +143,11 @@ def cmd_plan(a: argparse.Namespace) -> int:
         sys.stdout.write(render_dry_run(plan) if a.dry_run else
                          f"plan: {plan.doc['summary']['ops']} operations, sha256 {plan.sha256()}"
                          + (f" -> {a.out}" if a.out else " (not written: give --out DIR)") + "\n")
+    if replay_error:
+        print(f"x2x plan: the replay on an in-memory copy of the volume FAILED: {replay_error}", file=sys.stderr)
+        return EXIT_ERROR
+    if not a.quiet:
+        print(f"replay: all {replay['ran']} operations run cleanly on an in-memory copy of the volume")
     return EXIT_OK
 
 

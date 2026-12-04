@@ -174,9 +174,10 @@ def make_plan(inp: PlanInputs) -> Plan:
         o.rename("move_aside", name, f"{PRESERVED}\\{name}")
     for name in fp.os_files:
         o.add("move_aside", "delete_os_file", {"op": "none", "note": "re-created by Windows"}, path=name)
-    o.add("apply_image", "apply_image", {"op": "remove_applied"}, wim=inp.image.get("path"),
+    creates = sorted((e.name for e in (inp.image_listing.children("") or {}).values()), key=str.lower)
+    o.add("apply_image", "apply_image", {"op": "remove_applied", "paths": creates}, wim=inp.image.get("path"),
           index=inp.image.get("index"), name=inp.image.get("name"), edition=inp.image.get("edition"),
-          build=inp.image.get("build"))
+          build=inp.image.get("build"), creates=creates)
     for d in fp.set_aside:
         o.rename("set_aside", d, f"{SET_ASIDE}\\{d}")
     for c in fp.carries:
@@ -207,8 +208,9 @@ def make_plan(inp: PlanInputs) -> Plan:
             o.rename("hives", f, f + X86_SUFFIX, why="the user's original hive, kept")
         o.add("hives", "write_hive", {"op": "delete_created", "path": u["path"]}, path=u["path"], hive=u["name"],
               sha256=_sha(hives[u["name"]]), bytes=len(hives[u["name"]]))
-    o.add("boot", "replace_boot_files", {"op": "restore_boot_files", "from": STATE + "\\boot-backup"},
-          volume="system", source="Windows\\Boot\\PCAT", files=["bootmgr"], untested=True)
+    o.add("boot", "replace_boot_files", {"op": "restore_boot_files", "files": ["bootmgr"], "suffix": X86_SUFFIX,
+                                         "from": STATE + "\\boot-backup"},
+          volume="system", source="Windows\\Boot\\PCAT", files=["bootmgr"], suffix=X86_SUFFIX, untested=True)
     o.add("boot", "check_bcd", {"op": "none"}, volume="system", untested=True)
     o.add("firstboot", "write_firstboot_payload", {"op": "delete_created", "path": FIRSTBOOT_DIR}, path=FIRSTBOOT_DIR)
     if inp.image_listing.has("Windows\\Setup\\State\\State.ini"):
