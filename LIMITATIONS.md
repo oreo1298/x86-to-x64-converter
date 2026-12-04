@@ -81,6 +81,31 @@ qualifies (x2x doesn't do that).
   Digital-licence (HWID) activation should reactivate on the same hardware, but
   this is **unverified** until the VM/bare-metal tests show it.
 
+## Not carried in v1 (Windows-owned registry areas, `x2x/data/ownership-rules.json`)
+
+- **Machine-wide compatibility-mode settings** (`AppCompatFlags` in HKLM). Per-user
+  compatibility settings (HKCU) come along with the user's hive.
+- **Third-party event log publishers/channels** (`WINEVT`): the app still logs, but
+  Event Viewer may not render its messages until the app is repaired/reinstalled.
+- **Defender settings and exclusions**: tamper-protected. Exclusions are listed
+  for re-entry after conversion.
+- **Third-party performance counters** (`Perflib`): re-registered only if the app
+  does it itself (repair).
+- **Changed Windows settings not on the allowlist** (e.g. a replaced `Winlogon\Shell`):
+  the x64 default stands, and the plan lists each one under `settings_not_carried`.
+- Without a clean x86 baseline of the same build, the SOFTWARE build uses the x64
+  image as the baseline ("target-as-baseline" mode). Leftover x86-only Windows keys
+  then end up, harmlessly, in `WOW6432Node`, and changed Windows settings can't be
+  detected. The plan states which mode it used.
+
+## Registry values left alone on purpose
+
+- **Binary values** that contain a path to a relocated file are never edited.
+  They are listed in the plan (`binary_mentions`).
+- **8.3 paths** whose short name on the target is unknown, and **unquoted paths
+  with spaces** where it can't be told where the name ends, are left as they were
+  and listed. Short names are never guessed.
+
 ## Not yet verified (honest status)
 
 Everything that touches Windows is unverified until a TEST-REQUESTS.md run

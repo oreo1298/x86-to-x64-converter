@@ -11,6 +11,7 @@ on:
       - 'x2x/hive/**'
       - 'x2x/assess/cpu.py'
       - 'tests/windows/**'
+      - 'tools/package/**'
       - '.github/workflows/windows.yml'
 jobs:
   windows:
@@ -59,6 +60,14 @@ jobs:
       - name: CPUID through the x86 shim (32-bit Python)
         if: always()
         run: python -c "import struct; from x2x.assess.cpu import cpuid_live, evaluate; f=cpuid_live(); print(struct.calcsize('P')*8, 'bit python:', f); print(evaluate(f)); assert struct.calcsize('P') == 4 and f.flags.get('lm') and f.flags.get('cx16') and f.brand"
+      - name: Portable x86 package (embeddable 32-bit Python under WOW64) runs the live assessment
+        if: always()
+        run: |
+          python tools/package/build_portable.py --arch x86 --out "${{ runner.temp }}/dist"
+          Expand-Archive "${{ runner.temp }}/dist/x2x-portable-x86.zip" "${{ runner.temp }}/pt"
+          & "${{ runner.temp }}/pt/x2x/x2x.cmd" assess --live --no-16bit-scan --quiet --json "${{ runner.temp }}/live/portable-x86.json"
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 (blocked), got $LASTEXITCODE" }
+          python tests/windows/check_live.py "${{ runner.temp }}/live/portable-x86.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,20 @@
+{
+  "note": "Third-party downloads used by the packaging scripts, pinned by SHA-256. Python: MD5s cross-checked against python.org's release page on 2026-12-04. wimlib: upstream publishes no hash; pinned on first download (2026-12-04).",
+  "python": {
+    "version": "3.12.8",
+    "pth": "python312._pth",
+    "files": {
+      "x86": {"url": "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-win32.zip",
+              "sha256": "c9500db942a6d4f08248d2c47cb2800dc3737963f2ee8a4db340ae998346a380"},
+      "amd64": {"url": "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip",
+                "sha256": "8d3f33be9eb810f23c102f08475af2854e50484b8e4e06275e937be61ce3d2fb"}
+    }
+  },
+  "wimlib": {
+    "version": "1.14.4",
+    "files": {
+      "amd64": {"url": "https://wimlib.net/downloads/wimlib-1.14.4-windows-x86_64-bin.zip",
+                "sha256": "6d99e242bfbc6d36fc987d433d63772180551b7f2d8de43e9561535a3e2c16d8"}
+    }
+  }
+}
