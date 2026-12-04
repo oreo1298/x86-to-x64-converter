@@ -13,6 +13,8 @@ each, expected output, time estimate, and exactly what to send back.
 
 ---
 
+**Step-by-step walkthrough of everything below that needs you: [docs/TESTING.md](docs/TESTING.md).**
+
 ## TR-001: Windows CI (self-served)
 
 `.github/workflows/windows.yml`, on pushes that touch Windows-facing paths or
@@ -98,7 +100,9 @@ cd /root/x86-to-x64-converter && git pull && python3 tools/package/build_portabl
 
 Expected: `dist/x2x-portable-x86.zip  ~10 MB  sha256 …`, then `attached local:iso/x2x-tools.iso to VM 9101 as ide2`.
 
-Start 9101 (from `clean`), log on as `x2xadmin`, elevated PowerShell (~2 min):
+Start 9101 from its `corpus` snapshot (`qm rollback 9101 corpus` first if it isn't
+there), so the plan has real 32-bit apps to carry. Log on as `x2xadmin`, elevated
+PowerShell (~2 min):
 
 ```powershell
 robocopy D:\x2x C:\x2x-tools /e; Expand-Archive C:\x2x-tools\x2x-portable-x86.zip C:\x2x-portable -Force; C:\x2x-portable\x2x\x2x.cmd assess --live --json C:\x2x-fixtures\live-x86.json --html C:\x2x-fixtures\live-x86.html; "exit code $LASTEXITCODE"; shutdown /s /t 0
@@ -138,7 +142,7 @@ writes only into `D:\x2x-fixtures` (`plan.json`, `plan.sha256`,
 **(d) Collect and reset** (~2 min):
 
 ```bash
-qm set 9101 --boot order=sata0 --ide2 none,media=cdrom && /root/x86-to-x64-converter/tools/proxmox/x2x-pull-fixture.sh --vmid 9101 --dest /root/x2x-out/9101-tr005 --commit-repo /root/x86-to-x64-converter && qm rollback 9101 clean
+qm set 9101 --boot order=sata0 --ide2 none,media=cdrom && /root/x86-to-x64-converter/tools/proxmox/x2x-pull-fixture.sh --vmid 9101 --dest /root/x2x-out/9101-tr005 --commit-repo /root/x86-to-x64-converter && qm rollback 9101 corpus
 ```
 
 Expected: the reports (`live-x86.*`, `winpe.*`, `plan.json`, `plan.sha256`,

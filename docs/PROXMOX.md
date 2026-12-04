@@ -24,18 +24,12 @@ the conversion must carry over).
 
 ## 0. Host prep (once, ~5 min)
 
-On the Proxmox host as root:
+On the Proxmox host as root. The repo is private, so make a deploy key first and
+clone over SSH with it (the fixture loop also pushes with it):
 
 ```bash
 apt update && apt install -y git ntfs-3g genisoimage qemu-utils
 ```
-
-```bash
-git clone https://github.com/oreo1298/x86-to-x64-converter.git /root/x86-to-x64-converter
-```
-
-The fixture loop pushes to a `fixtures` branch, so the host needs write access
-to the private repo. Simplest is a deploy key:
 
 ```bash
 ssh-keygen -t ed25519 -N '' -f /root/.ssh/x2x_deploy -C x2x-proxmox
@@ -45,10 +39,11 @@ ssh-keygen -t ed25519 -N '' -f /root/.ssh/x2x_deploy -C x2x-proxmox
 cat /root/.ssh/x2x_deploy.pub
 ```
 
-Add that key in GitHub → repo → Settings → Deploy keys → *Allow write access*. Then:
+Add that key in GitHub → repo → Settings → Deploy keys → Add deploy key, and tick
+*Allow write access*. Then:
 
 ```bash
-git -C /root/x86-to-x64-converter remote set-url origin git@github.com:oreo1298/x86-to-x64-converter.git
+GIT_SSH_COMMAND="ssh -i /root/.ssh/x2x_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" git clone git@github.com:oreo1298/x86-to-x64-converter.git /root/x86-to-x64-converter
 ```
 
 ```bash
