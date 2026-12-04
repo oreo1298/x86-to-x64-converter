@@ -6,14 +6,15 @@ each, expected output, time estimate, and exactly what to send back.
 | ID | Status | What | Needs |
 |---|---|---|---|
 | TR-001 | **active, self-served** | Windows CI on `windows-latest` | nothing from the owner |
-| TR-002 | **open** | Build the Proxmox lab; collect `clean` and `corpus` fixtures on golden x86 + oracle x64 | Proxmox host, Win10 22H2 x86 + x64 ISOs, deploy key |
+| TR-002 | **open** | Build the lab (Proxmox or Rehome); collect `clean` and `corpus` fixtures on golden x86 + oracle x64 | Proxmox host or a Linux PC with Rehome; Win10 22H2 x86 + x64 ISOs |
 | TR-005 | **open** (do after TR-002 step 4) | Build the WinPE ISO; first assessment on a real 32-bit Windows 10 (live and from WinPE) | a Windows PC with the ADK + WinPE add-on |
 | TR-003 | planned (not runnable yet) | First conversion of a golden-x86 clone, boot, corpus test | `x2x convert` (M3/M4) |
 | TR-004 | planned (not runnable yet) | Scheduled tasks with stored credentials across conversion | TR-003 runner |
 
 ---
 
-**Step-by-step walkthrough of everything below that needs you: [docs/TESTING.md](docs/TESTING.md).**
+**Step-by-step walkthrough of everything below that needs you: [docs/TESTING.md](docs/TESTING.md)
+(Proxmox) or [docs/TESTING-REHOME.md](docs/TESTING-REHOME.md) (Rehome, D-016).**
 
 ## TR-001: Windows CI (self-served)
 
@@ -34,7 +35,7 @@ action needed. It proves, on real Windows (Server 2025 x64 runner):
 
 Latest results: see STATUS.md.
 
-## TR-002: Proxmox lab and reference fixtures
+## TR-002: Lab (Proxmox or Rehome) and reference fixtures
 
 **What:** build the two reference VMs and collect four fixtures:
 `golden-x86-19045-pro-{clean,corpus}` and `oracle-x64-19045-pro-{clean,corpus}`.
@@ -42,6 +43,7 @@ These are the baseline for the SOFTWARE build, the ground truth for the WOW64
 map, and the source disk for every conversion test.
 
 **How:** follow [docs/PROXMOX.md](docs/PROXMOX.md) §0–6 on the Proxmox host
+(or [docs/TESTING-REHOME.md](docs/TESTING-REHOME.md) Part A on Rehome)
 (each step is one command), with the corpus from [docs/CORPUS.md](docs/CORPUS.md):
 
 ```powershell
@@ -163,8 +165,8 @@ writing the M4 executor's first real run (TR-003).
 
 ## TR-003 (planned): first conversion
 
-Will be a single runner command on the Proxmox host
-(`tools/proxmox/x2x-run-test.sh`, M4): linked clone of 9101@corpus → boot the
+Will be a single runner command on the lab host (`tools/proxmox/x2x-run-test.sh`,
+M4; on Rehome a revert to `corpus` replaces the linked clone): linked clone of 9101@corpus → boot the
 x2x WinPE ISO → `x2x convert --execute --backup-verified "linked clone of snapshot"`
 → reboot → first-boot stage → `Test-X2XCorpus.ps1` must pass → `x2x verify` →
 `x2x rollback` on a second clone must restore it byte-identical. Not runnable

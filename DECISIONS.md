@@ -315,3 +315,43 @@ in-memory replay catches plan-level mistakes (a name collision, a missing parent
 **Tested.** On a real directory tree with wimlib applying a real WIM: a convert
 followed by a rollback restores every original byte, and a convert interrupted
 inside a copy resumes cleanly. The NTFS paths (ntfs-3g on Linux, WinPE) are TR-003.
+
+## D-016 (2026-12-04): The lab can run on Rehome as well as Proxmox
+
+**Decision.** The owner's own Rehome (QEMU/KVM manager, `oreo1298/Disk-to-VM-Manager`)
+is a second lab host for TR-002/TR-005 and, later, TR-003. `tools/rehome/x2x-rehome.sh`
+wraps Rehome's CLI: one command per host step of the Proxmox guide
+(docs/TESTING-REHOME.md).
+- **Same answer file, not Rehome's.** Rehome's automatic installation writes its own
+  answer file. Ours sets the throwaway account, computer name, MBR layout and tools copy
+  that the fixtures and docs rely on, so it goes in as an extra CD (Setup reads
+  `autounattend.xml` from any removable drive).
+- **Same hardware where it matters.** SeaBIOS + MBR (Rehome's default for Windows 10 is
+  UEFI), SATA/AHCI disk, e1000 NIC (Rehome's default is e1000e), no TPM. Q35 instead of
+  i440fx: both give storahci an AHCI controller. Rehome's guest-tools / virtio switch and
+  its `patch` fixes must never touch these VMs.
+- **Both reference VMs in one lab.** The oracle diff needs the golden and oracle VMs on
+  identical virtual hardware.
+- **Checkpoints offline only.** The script refuses unless the VM is stopped (not saved),
+  so a checkpoint is the disks' internal qcow2 snapshot with no RAM, like `qm snapshot`.
+- **Revert also resets media.** Rehome's checkpoint revert restores disks only; `qm
+  rollback` also restores CDs and boot order. `revert` puts the CDs back to one empty
+  `cd0` and boots `disk0`.
+- **Root only for the mount.** `pull` runs `x2x-pull-fixture.sh --image` under sudo
+  (qemu-nbd read-only + ntfs-3g), chowns the result, then `--commit-only` as the user,
+  so git never writes root-owned files into the user's checkout.
+
+**Why.** The owner asked to use Rehome instead of Proxmox. Everything the lab needs maps
+onto Rehome's CLI (create with extra CDs, firmware/bus/NIC choice, checkpoints, disk
+paths, CD swap, boot order, start, console, `--json` output), and QEMU underneath is the
+same.
+
+**Cost / risk.** Rehome is at 0.3.x and untested with real Windows, so a lab failure may
+be Rehome's rather than x2x's. The Proxmox path stays as the fallback. Rehome's clones
+are full copies, so the TR-003 runner on Rehome will revert to `corpus` instead of
+making linked clones.
+
+**Tested.** `tests/unit/test_rehome_lab.py` runs every subcommand against a fake Rehome
+that keeps VM state. With `REHOME_SRC` set, each call also goes through Rehome 0.3.29's
+own argument parser. The test also commits a pull to a local bare repo. Not tested
+against a running Rehome with KVM.

@@ -4,68 +4,88 @@
 # fixtures to the repo's 'fixtures' branch, reports to 'test-results' (under <dest name>/).
 #
 #   x2x-pull-fixture.sh --vmid 9101 --dest /root/x2x-fixtures [--commit-repo /root/x86-to-x64-converter]
+#   x2x-pull-fixture.sh --image /path/disk0.qcow2 --dest DIR      (any host; the caller makes sure the VM is off)
+#   x2x-pull-fixture.sh --commit-only --dest DIR --commit-repo REPO   (no root needed: verify + commit only)
 #
-# Works with LVM/LVM-thin, ZFS zvols, raw files (losetup) and qcow2 (qemu-nbd).
-# Needs: ntfs-3g (apt install ntfs-3g), and qemu-nbd for qcow2.
+# Proxmox (--vmid): LVM/LVM-thin, ZFS zvols, raw files (losetup) and qcow2 (qemu-nbd).
+# --image: qcow2 (qemu-nbd) or raw. tools/rehome/x2x-rehome.sh uses --image as root, then
+# --commit-only as the user, so git never runs as root in the user's checkout.
+# Needs: ntfs-3g, and qemu-nbd for qcow2.
 set -euo pipefail
-vmid="" dest="" repo="" disk_key="sata0"
+vmid="" image="" dest="" repo="" disk_key="sata0" commit_only=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --vmid) vmid="$2"; shift 2;; --dest) dest="$2"; shift 2;;
+    --vmid) vmid="$2"; shift 2;; --image) image="$2"; shift 2;; --dest) dest="$2"; shift 2;;
     --commit-repo) repo="$2"; shift 2;; --disk) disk_key="$2"; shift 2;;
+    --commit-only) commit_only=1; shift;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
-[[ -n "$vmid" && -n "$dest" ]] || { sed -n '2,10p' "$0"; exit 2; }
-status="$(qm status "$vmid" | awk '{print $2}')"
-[[ "$status" == stopped ]] || { echo "VM $vmid is $status; shut it down first (inside Windows: shutdown /s /t 0)" >&2; exit 1; }
-
-volid="$(qm config "$vmid" | awk -v k="$disk_key:" '$1==k {print $2}' | cut -d, -f1)"
-[[ -n "$volid" ]] || { echo "no $disk_key disk on VM $vmid" >&2; exit 1; }
-path="$(pvesm path "$volid")"
-if [[ ! -e "$path" && "$path" == /dev/*/* ]]; then lvchange -ay "${path#/dev/}" || true; fi
-[[ -e "$path" ]] || { echo "disk path $path not found" >&2; exit 1; }
-
-mnt="$(mktemp -d)"; dev=""; nbd=""
-cleanup() {
-  mountpoint -q "$mnt" && umount "$mnt" || true
-  [[ -n "$dev" ]] && losetup -d "$dev" 2>/dev/null || true
-  [[ -n "$nbd" ]] && qemu-nbd -d "$nbd" >/dev/null 2>&1 || true
-  rmdir "$mnt" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-if [[ "$path" == *.qcow2 ]]; then
-  modprobe nbd max_part=16
-  for n in /dev/nbd{0..15}; do
-    if [[ "$(cat /sys/block/${n#/dev/}/size)" == 0 ]]; then nbd="$n"; break; fi
-  done
-  [[ -n "$nbd" ]] || { echo "no free nbd device" >&2; exit 1; }
-  qemu-nbd --read-only -c "$nbd" "$path"; sleep 1; base="$nbd"; sep="p"
+usage() { sed -n '2,13p' "$0"; exit 2; }
+[[ -n "$dest" ]] || usage
+if [[ -n "$commit_only" ]]; then
+  [[ -n "$repo" && -z "$vmid" && -z "$image" ]] || usage
+  [[ -d "$dest" ]] || { echo "$dest: no such directory" >&2; exit 1; }
 else
-  dev="$(losetup --read-only --find --show --partscan "$path")"; sleep 1; base="$dev"; sep="p"
+  [[ -n "$vmid" || -n "$image" ]] && [[ -z "$vmid" || -z "$image" ]] || usage
 fi
 
-found=""
-for part in "${base}${sep}"*; do
-  [[ "$(blkid -o value -s TYPE "$part" 2>/dev/null || true)" == ntfs ]] || continue
-  mount -t ntfs-3g -o ro "$part" "$mnt" 2>/dev/null || continue
-  if [[ -d "$mnt/x2x-fixtures" ]]; then
-    mkdir -p "$dest"
-    shopt -s nullglob
-    files=("$mnt"/x2x-fixtures/*.zip "$mnt"/x2x-fixtures/*.zip.[0-9][0-9][0-9] "$mnt"/x2x-fixtures/*.sha256 \
-           "$mnt"/x2x-fixtures/*.json "$mnt"/x2x-fixtures/*.html "$mnt"/x2x-fixtures/*.txt)
-    [[ ${#files[@]} -gt 0 ]] || { echo "x2x-fixtures exists but has no output (did the collector finish?)" >&2; exit 1; }
-    cp -v "${files[@]}" "$dest/"
-    found="$part"
+extract() {
+  if [[ -n "$image" ]]; then
+    path="$image"
+  else
+    status="$(qm status "$vmid" | awk '{print $2}')"
+    [[ "$status" == stopped ]] || { echo "VM $vmid is $status; shut it down first (inside Windows: shutdown /s /t 0)" >&2; exit 1; }
+    volid="$(qm config "$vmid" | awk -v k="$disk_key:" '$1==k {print $2}' | cut -d, -f1)"
+    [[ -n "$volid" ]] || { echo "no $disk_key disk on VM $vmid" >&2; exit 1; }
+    path="$(pvesm path "$volid")"
+    if [[ ! -e "$path" && "$path" == /dev/*/* ]]; then lvchange -ay "${path#/dev/}" || true; fi
   fi
-  umount "$mnt"
-  [[ -n "$found" ]] && break
-done
-[[ -n "$found" ]] || { echo "no NTFS partition with \\x2x-fixtures found" >&2; exit 1; }
+  [[ -e "$path" ]] || { echo "disk path $path not found" >&2; exit 1; }
+
+  mnt="$(mktemp -d)"; dev=""; nbd=""
+  cleanup() {
+    mountpoint -q "$mnt" && umount "$mnt" || true
+    [[ -n "$dev" ]] && losetup -d "$dev" 2>/dev/null || true
+    [[ -n "$nbd" ]] && qemu-nbd -d "$nbd" >/dev/null 2>&1 || true
+    rmdir "$mnt" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+
+  if [[ "$path" == *.qcow2 ]]; then
+    modprobe nbd max_part=16
+    for n in /dev/nbd{0..15}; do
+      if [[ "$(cat /sys/block/${n#/dev/}/size)" == 0 ]]; then nbd="$n"; break; fi
+    done
+    [[ -n "$nbd" ]] || { echo "no free nbd device" >&2; exit 1; }
+    qemu-nbd --read-only -c "$nbd" "$path"; sleep 1; base="$nbd"; sep="p"
+  else
+    dev="$(losetup --read-only --find --show --partscan "$path")"; sleep 1; base="$dev"; sep="p"
+  fi
+
+  found=""
+  for part in "${base}${sep}"*; do
+    [[ "$(blkid -o value -s TYPE "$part" 2>/dev/null || true)" == ntfs ]] || continue
+    mount -t ntfs-3g -o ro "$part" "$mnt" 2>/dev/null || continue
+    if [[ -d "$mnt/x2x-fixtures" ]]; then
+      mkdir -p "$dest"
+      shopt -s nullglob
+      files=("$mnt"/x2x-fixtures/*.zip "$mnt"/x2x-fixtures/*.zip.[0-9][0-9][0-9] "$mnt"/x2x-fixtures/*.sha256 \
+             "$mnt"/x2x-fixtures/*.json "$mnt"/x2x-fixtures/*.html "$mnt"/x2x-fixtures/*.txt)
+      [[ ${#files[@]} -gt 0 ]] || { echo "x2x-fixtures exists but has no output (did the collector finish?)" >&2; exit 1; }
+      cp -v "${files[@]}" "$dest/"
+      found="$part"
+    fi
+    umount "$mnt"
+    [[ -n "$found" ]] && break
+  done
+  [[ -n "$found" ]] || { echo "no NTFS partition with \\x2x-fixtures found" >&2; exit 1; }
+}
+
+[[ -n "$commit_only" ]] || extract
 
 (cd "$dest" && shopt -s nullglob && for s in *.sha256; do sha256sum -c "$s"; done)
-echo "fixtures copied to $dest"
+[[ -n "$commit_only" ]] && echo "checksums ok in $dest" || echo "fixtures copied to $dest"
 
 # Commit files to a branch of the repo in a throwaway worktree (the caller's checkout is never touched).
 commit_to_branch() {  # branch, message, then groups: <subdir> <file>... --
@@ -112,7 +132,7 @@ if [[ -n "$repo" ]]; then
     commit_to_branch fixtures "fixtures: $(basename "$dest")" "${args[@]}"
   fi
   # reports and corpus results (JSON/HTML from x2x or the corpus scripts) go to test-results/<dest name>
-  reports=("$dest"/*.json "$dest"/*.html "$dest"/*.txt "$dest"/plan.sha256)
+  reports=("$dest"/*.json "$dest"/*.html "$dest"/*.txt "$dest"/plan.sha25[6])   # [6]: a glob, so nullglob drops it when absent
   if [[ ${#reports[@]} -gt 0 ]]; then
     commit_to_branch test-results "results: $(basename "$dest")" "$(basename "$dest")" "${reports[@]}"
   fi

@@ -4,7 +4,7 @@ _Updated at the end of every turn. Last update: 2026-12-04._
 
 Branch: all work is on `claude/festive-cray-ns4pjm`, which is also the repo's
 default branch (there's no `main` yet). Tests: `.venv/bin/python -m pytest -q`
-(about 196 pass, 9 skipped: Windows-only and mkntfs-dependent).
+(188 pass, 9 skipped: Windows-only and mkntfs-dependent).
 
 **Not ready for any customer machine.** `x2x plan` decides everything a conversion
 would do and prints it, but nothing executes a plan yet (M4). The assessment is
@@ -18,6 +18,11 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 - Fixture collector (`tools/collector`), Proxmox guide and scripts (`docs/PROXMOX.md`,
   `tools/proxmox`): VM creation, unattended install, fixture pull to the `fixtures`
   branch and reports to `test-results`. `x2x-tools-iso.sh` refreshes the tools inside a VM.
+- Rehome as an alternative lab host (D-016): `tools/rehome/x2x-rehome.sh` (create, prep,
+  checkpoint, revert, tools, winpe, pull) and `docs/TESTING-REHOME.md`. Tested against a fake
+  Rehome whose calls go through Rehome 0.3.29's real argument parser; not yet run with KVM.
+  Writing that test found a bug in `x2x-pull-fixture.sh` (fixed): a missing `plan.sha256` made
+  every fixture pull fail after pushing the fixtures.
 - Test corpus (`docs/CORPUS.md`, `tools/corpus`): a 32-bit installer and checker
   covering every mechanism x2x must carry (self-registering COM DLL, a real 32-bit
   service, task, ODBC, file association, env, printer, shortcuts, firewall, 8.3 paths,
@@ -101,6 +106,7 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
   attributes/ADS, boot file swap. The volume primitives are verified on Windows CI; the
   full convert/rollback is tested only on a Linux directory tree so far. TR-003.
 - `SourceView.short_name` via GetShortPathNameW on Windows.
+- The Rehome lab (`tools/rehome/x2x-rehome.sh`) against a real Rehome with KVM: TR-002 on Rehome.
 - Whether the WOW64 map, ownership rules and rewriter reproduce a native x64
   install: TR-002 (oracle diff).
 - D-011 (the image's specialize/OOBE replaced by our launcher): whether the x64
@@ -120,7 +126,12 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 
 ## Blocked on the owner
 
-- **TR-002**: build the Proxmox lab and collect the four reference fixtures.
+- **Decision before TR-002:** the repo is now **public**. Fixtures pushed to the `fixtures`
+  branch (test-VM hives, SAM/SECURITY included, throwaway accounts only) would be public.
+  Nothing has been pushed there yet. Make the repo private again, or say public is fine,
+  or name a separate private repo for fixtures.
+- **TR-002**: build the lab (Proxmox: docs/TESTING.md; or Rehome: docs/TESTING-REHOME.md)
+  and collect the four reference fixtures.
 - **TR-005**: build the WinPE ISO with the ADK. Then the first live and WinPE assessment
   on the golden x86 VM, and an `x2x plan --dry-run` against the real Win10 x64 ISO.
 - Later decisions, nothing urgent: whether to create a `main` branch (today the work

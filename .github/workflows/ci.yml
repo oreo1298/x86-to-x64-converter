@@ -11,7 +11,7 @@ jobs:
       - name: Tools (hivex cross-check, NTFS/WIM userspace tools)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q python3-hivex libhivex-bin ntfs-3g wimtools
+          sudo apt-get install -y -q python3-hivex libhivex-bin ntfs-3g wimtools genisoimage
       - name: Venv (system python 3.12 so the hivex binding is visible)
         run: |
           /usr/bin/python3 -m venv --system-site-packages .venv

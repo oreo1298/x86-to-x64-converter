@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Stand-in for sudo in tests/unit/test_rehome_lab.py. The root half of `x2x-rehome.sh pull`
+# (x2x-pull-fixture.sh --image: qemu-nbd + mount) is simulated by writing what the collector
+# would have left in C:\x2x-fixtures; anything else runs unprivileged.
+set -euo pipefail
+if [[ "$(basename "$1")" == x2x-pull-fixture.sh ]]; then
+  echo "$*" >> "$FAKE_SUDO_LOG"
+  dest=""; image=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in --dest) dest="$2"; shift 2;; --image) image="$2"; shift 2;; *) shift;; esac
+  done
+  [[ -f "$image" ]] || { echo "fake sudo: no image $image" >&2; exit 1; }
+  mkdir -p "$dest"
+  label=golden-x86-19045-pro-clean
+  head -c 4096 /dev/urandom > "$dest/$label.zip"
+  (cd "$dest" && sha256sum "$label.zip" > "$label.sha256")
+  echo '{"ok": true}' > "$dest/corpus-test.json"
+  exit 0
+fi
+exec "$@"

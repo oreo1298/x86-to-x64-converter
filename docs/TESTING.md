@@ -7,6 +7,9 @@ Two jobs need you. Do them in order:
 | **A** | Build the Proxmox lab: two reference VMs, four fixtures | ~30 min | 3–4 h (installs and updates run by themselves) | TR-002 |
 | **B** | Build the WinPE ISO, then the first assessment and plan on a real 32-bit Windows | ~30 min | ~40 min | TR-005 |
 
+**Using Rehome instead of Proxmox?** Follow [TESTING-REHOME.md](TESTING-REHOME.md): the same
+steps, with one `x2x-rehome.sh` command per host step. Build both VMs in the same lab.
+
 Nothing here touches a real customer machine. Everything runs on throwaway VMs with the
 account `x2xadmin` / `x2x-Throwaway-1!`. Results push to the repo by themselves, so
 you only send something back if a step fails.
