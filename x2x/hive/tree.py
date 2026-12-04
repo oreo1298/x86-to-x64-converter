@@ -50,6 +50,11 @@ class MemKey:
         self._children[k] = node
         return node
 
+    def put(self, node: Node) -> Node:
+        """Add or replace a whole child subtree (same contract as Overlay.put)."""
+        self._children[name_key(node.name)] = node
+        return node
+
     def child(self, name: str) -> Optional[Node]:
         return self._children.get(name_key(name))
 

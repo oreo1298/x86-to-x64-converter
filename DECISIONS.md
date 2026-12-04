@@ -106,3 +106,55 @@ Python package for verification logic where needed.
 **Why.** First-boot steps are mostly calls to inbox tools (pnputil, regsvr32,
 msiexec, slmgr, reagentc, netsh); PowerShell is the natural glue and needs
 nothing installed. The collector has to run on clean VMs with nothing installed.
+
+## D-008 (2026-12-04): Path rewriting matches real names and never guesses
+
+**Decision.** The rewriter (`x2x/core/rewrite.py`) walks each path component
+against the names that exist on the source volume (long and 8.3, from the
+mounted volume), plus names the relocation map implies. It rewrites in the form
+the value was written in (env variable, `\??\`, `/`, 8.3, `file:///`). 8.3 forms
+are re-shortened with the target's real short names (WIM metadata, plus the
+source short names the plan re-sets on relocated entries, D-005). It never
+guesses a `~N` name. When it can't tell where an unquoted name with spaces ends
+(no listing), it leaves the value alone and reports it. `%ProgramFiles%` and
+`%CommonProgramFiles%` become the explicit `(x86)` variables, which mean the
+same thing to 32-bit and 64-bit readers on x64.
+
+**Why.** A wrong rewrite breaks an app silently; a skipped one is reported and
+can be fixed by hand. `%ProgramFiles%` means different folders to 32- and
+64-bit processes on x64 (SCM and Explorer are 64-bit), so only the explicit
+variable is safe in both.
+
+**Would change it.** Oracle fixtures (TR-002) showing a form we don't handle.
+
+## D-009 (2026-12-04): SOFTWARE build: "where the 32-bit installer would have written it on x64"
+
+**Decision.** Third-party keys and values go where the same 32-bit installer
+would have put them on a native x64 install (WOW64 map, §6.1). Windows-owned
+data stays the x64 image's, except allowlisted settings
+(`x2x/data/ownership-rules.json`). Settings go to the native key; where 32-bit
+programs read them on x86 (MachineGuid, RegisteredOwner, OEMInformation), they
+also go to the WOW64 view. New keys whose WOW64 location already exists in the
+image are merged without overwriting anything. New keys that the image has
+natively are treated as Windows' (cumulative-update drift) and skipped. If no
+clean x86 baseline of the same build exists, the x64 image serves as the
+baseline. That mode is less precise, and the plan records which mode it used.
+
+**Why.** Reproducing the native-install layout is the only target we can
+verify (oracle VM, TR-002), and it is what apps' own repair/uninstall expect.
+MachineGuid in WOW6432Node isn't native layout, but 32-bit licence managers that
+read it on x86 would otherwise lose the machine identity. An extra value there
+harms nothing.
+
+**Would change it.** Oracle diffs that disagree with the map or rules.
+
+## D-010 (2026-12-04): Boot key goes into every control set; only fingerprints are logged
+
+**Decision.** The four Lsa class names are copied byte-for-byte from the x86
+SYSTEM's current control set into every control set of the new SYSTEM that has
+`Control\Lsa`. The source must be consistent across its control sets, or we
+refuse. Plans and journals record SHA-256-based fingerprints, never the key.
+
+**Why.** Windows can boot from LastKnownGood or another set, and SAM/SECURITY
+are only readable under the matching key. The key decrypts every local
+password hash, so it must not reach logs.
