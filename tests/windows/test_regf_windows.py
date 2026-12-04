@@ -29,7 +29,15 @@ if sys.platform == "win32":
     adv.RegSetValueExW.argtypes = [HKEY, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_char_p, wintypes.DWORD]
     adv.RegFlushKey.argtypes = [HKEY]
     adv.RegCloseKey.argtypes = [HKEY]
+    adv.RegLoadKeyW.argtypes = [HKEY, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    adv.RegUnLoadKeyW.argtypes = [HKEY, wintypes.LPCWSTR]
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+    adv.AdjustTokenPrivileges.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
 KEY_ALL_ACCESS = 0xF003F
+HKLM = ctypes.c_void_p(0x80000002)
 
 
 def _chk(rc, what):
@@ -41,6 +49,45 @@ def load_app(path):
     hk = HKEY()
     _chk(adv.RegLoadAppKeyW(path, ctypes.byref(hk), KEY_ALL_ACCESS, 0, 0), "RegLoadAppKeyW")
     return hk
+
+
+def enable_privilege(name):
+    tok = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(tok)):  # ADJUST_PRIVILEGES | QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    luid = (ctypes.c_uint32 * 2)()
+    if not adv.LookupPrivilegeValueW(None, name, luid):
+        raise ctypes.WinError(ctypes.get_last_error())
+    tp = struct.pack("<III", 1, luid[0], luid[1]) + struct.pack("<I", 2)  # SE_PRIVILEGE_ENABLED
+    buf = ctypes.create_string_buffer(tp)
+    adv.AdjustTokenPrivileges(tok, False, buf, 0, None, None)
+    err = ctypes.get_last_error()
+    if err:
+        raise OSError(err, f"AdjustTokenPrivileges({name}): {ctypes.FormatError(err)}")
+
+
+class loaded_hive:
+    """Load a hive under HKLM\\<name> with RegLoadKey (multi-descriptor hives; RegLoadAppKey
+    accepts only hives whose keys all share one security descriptor)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.name = f"X2X_TEST_{os.getpid()}_{abs(hash(path)) % 100000}"
+        self.hk = None
+
+    def __enter__(self):
+        enable_privilege("SeRestorePrivilege")
+        enable_privilege("SeBackupPrivilege")
+        _chk(adv.RegLoadKeyW(HKLM, self.name, self.path), "RegLoadKeyW")
+        hk = HKEY()
+        _chk(adv.RegOpenKeyExW(HKLM, self.name, 0, KEY_ALL_ACCESS, ctypes.byref(hk)), "RegOpenKeyExW(root)")
+        self.hk = hk
+        return hk
+
+    def __exit__(self, *exc):
+        if self.hk:
+            adv.RegCloseKey(self.hk)
+        adv.RegUnLoadKeyW(HKLM, self.name)
 
 
 def info(hk):
@@ -90,11 +137,8 @@ def test_windows_loads_our_hive(tmp_path):
     data = build()
     p = tmp_path / "ours.hiv"
     p.write_bytes(data)
-    hk = load_app(str(p))
-    try:
+    with loaded_hive(str(p)) as hk:
         win = dump(hk)
-    finally:
-        adv.RegCloseKey(hk)
     mine = ours(data)
     assert set(win) == set(mine)
     diffs = [(k, win[k], mine[k]) for k in mine if win[k] != mine[k]]
@@ -108,12 +152,26 @@ def test_windows_loads_our_rewritten_minor3_hive(tmp_path):
     data = build(minor=3)
     p = tmp_path / "ours3.hiv"
     p.write_bytes(data)
+    with loaded_hive(str(p)) as hk:
+        win = dump(hk)
+    assert win == ours(data)
+
+
+def test_app_hive_single_descriptor(tmp_path):
+    """RegLoadAppKey path (single descriptor), as x2x uses for scratch hives."""
+    from tests.hivesample import TS
+    from x2x.hive.regf import write_hive
+    from x2x.hive.secdesc import DEFAULT_KEY_SD
+    from x2x.hive.tree import from_dict
+    data = write_hive(from_dict("ROOT", {"sd": DEFAULT_KEY_SD, "keys": {"A": {"values": {"v": (4, b"\x01\0\0\0")}}}},
+                                timestamp=TS), minor=5, timestamp=TS)
+    p = tmp_path / "app.hiv"
+    p.write_bytes(data)
     hk = load_app(str(p))
     try:
-        win = dump(hk)
+        assert dump(hk) == ours(data)
     finally:
         adv.RegCloseKey(hk)
-    assert win == ours(data)
 
 
 def test_we_read_windows_written_hive(tmp_path):

@@ -509,6 +509,15 @@ Steps (each idempotent, logged to `\$X2X\state\firstboot\log.txt`, results to JS
   we follow the spec (all segments but the last are 16344 bytes). Windows CI
   `test_windows_loads_our_hive` prints Windows' answer [pending CI run].
 - `MAX_LEAF_ENTRIES` (511) is our choice; Windows reads any leaf size.
+- **Verified on Windows (CI, 2026-12-04):** RegLoadAppKey loads every writer
+  feature in isolation (values incl. inline/empty/big data at 16344/16345 bytes,
+  class names, 1300-subkey `ri` lists, Latin-1 and UTF-16 names, minor 3 and 5),
+  and our rewrite of hives Windows itself wrote. It rejects (ERROR_BADDB) any hive
+  whose keys use more than one security descriptor: that's RegLoadAppKey's
+  documented rule for app hives, not a writer bug. Multi-descriptor hives (every
+  real SYSTEM/SOFTWARE/SAM/SECURITY) are therefore tested with RegLoadKey under
+  HKLM (SeRestore/SeBackup privileges), and x2x must never use RegLoadAppKey on
+  them. `tests/windows/hive_diag.py` reproduces the bisection.
 - We drop key access bits and the `Last reorganized timestamp`'s meaning
   (copied verbatim); Windows recomputes access history.
 

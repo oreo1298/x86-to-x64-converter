@@ -7,7 +7,9 @@ from x2x.hive.secdesc import Ace, DEFAULT_KEY_SD, KEY_ALL_ACCESS, build_sd
 from x2x.hive.tree import from_dict
 
 TS = 0x01DB0000_00000000
-SD2 = build_sd("S-1-5-18", "S-1-5-18", [Ace("S-1-5-18", KEY_ALL_ACCESS, 2)])
+# A second, distinct descriptor (like the real Lsa\JD keys: SYSTEM + Administrators only).
+# Administrators keep access so the Windows test can read the keys back.
+SD2 = build_sd("S-1-5-18", "S-1-5-18", [Ace("S-1-5-18", KEY_ALL_ACCESS, 2), Ace("S-1-5-32-544", KEY_ALL_ACCESS, 2)])
 
 
 def sz(s: str) -> bytes:
