@@ -9,6 +9,7 @@ on:
       - 'firstboot/**'
       - 'x2x/backends/windows/**'
       - 'x2x/hive/**'
+      - 'x2x/assess/cpu.py'
       - 'tests/windows/**'
       - '.github/workflows/windows.yml'
 jobs:
@@ -44,6 +45,20 @@ jobs:
           python tests/windows/hive_diag.py "${{ runner.temp }}/hivediag"
       - name: Python tests that need real Windows APIs
         run: python -m pytest -q -ra
+      - name: Live assessment on the runner (x64 Windows, so it must be blocked by scope.source_arch)
+        if: always()
+        run: |
+          python -m x2x assess --live --no-16bit-scan --json "${{ runner.temp }}/live/live.json" --html "${{ runner.temp }}/live/live.html"
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 (blocked), got $LASTEXITCODE" }
+          python tests/windows/check_live.py "${{ runner.temp }}/live/live.json"
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: '3.12'
+          architecture: x86
+      - name: CPUID through the x86 shim (32-bit Python)
+        if: always()
+        run: python -c "import struct; from x2x.assess.cpu import cpuid_live, evaluate; f=cpuid_live(); print(struct.calcsize('P')*8, 'bit python:', f); print(evaluate(f)); assert struct.calcsize('P') == 4 and f.flags.get('lm') and f.flags.get('cx16') and f.brand"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,4 +68,5 @@ jobs:
             ${{ runner.temp }}/fx/ci-smoke/meta.json
             ${{ runner.temp }}/fx/ci-smoke/inventory/
             ${{ runner.temp }}/hivediag/
+            ${{ runner.temp }}/live/
           retention-days: 7

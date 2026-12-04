@@ -29,7 +29,6 @@ CHECK_REASONS = {
     "scope.free_space": "Not enough free space on the OS volume for the x64 system files.",
     "scope.edition": "This edition isn't in the supported matrix (Home, Pro, Enterprise, Education, LTSB/LTSC).",
     "scope.domain_joined": "Domain-joined machines are beta: the machine account and cached credentials are carried but unverified.",
-    "scope.live_check_needed": "Some facts can only be confirmed by running the assessment on the machine itself (x2x assess --live).",
     "scope.no_windows": "No Windows installation found.",
 }
 

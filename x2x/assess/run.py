@@ -25,7 +25,8 @@ def assess(view: SourceView, *, device_path: Optional[str] = None, system_partit
            image_path: Optional[str] = None, image_index: Optional[int] = None, runtime_cpu: Optional[CpuFacts] = None,
            same_machine: Optional[bool] = None, hive_overrides: Optional[dict[str, str]] = None, mode: str = "offline",
            scan_16bit: bool = True, drivers_supplied: Optional[list[str]] = None, generated_at: Optional[str] = None,
-           extra_facts: Optional[dict] = None) -> dict:
+           extra_facts: Optional[dict] = None, extra_checks: Optional[list[dict]] = None,
+           extra_notes: Optional[list[str]] = None) -> dict:
     facts = collect.collect_offline(view, device_path=device_path, runtime_cpu=runtime_cpu, system_partition=system_partition,
                                     same_machine=same_machine, hive_overrides=hive_overrides, mode=mode)
     if extra_facts:
@@ -50,6 +51,10 @@ def assess(view: SourceView, *, device_path: Optional[str] = None, system_partit
         except (OSError, ValueError) as e:
             notes.append(f"couldn't read the target image: {e}")
     chk = checkmod.run_checks(facts, live=(mode == "live"), target=target, drivers_supplied=drivers_supplied)
+    if extra_checks:                       # authoritative live answers replace offline ones with the same id
+        ids = {c["id"] for c in extra_checks}
+        chk = [c for c in chk if c["id"] not in ids] + list(extra_checks)
+    notes += extra_notes or []
     items: list[dict] = []
     if facts.get("windows_found") and facts.get("control_set"):
         inv = Inventory(facts, scan_16bit=scan_16bit)

@@ -30,6 +30,10 @@ stable reason code (in brackets) so other tools (e.g. Rehome) can consume it.
 | `scope.gpt` | GPT disks / UEFI boot (v1 is BIOS/MBR only; no MBR→GPT conversion). |
 | `scope.target_build_older` | Target image is an older build than the source. |
 | `scope.edition_mismatch` | Target image is a different edition than the source. |
+| `scope.pending_reboot` | Pending updates / file rename operations. Reboot and shut down fully first. |
+| `scope.dirty_hive` | A registry hive is unreadable, or dirty with transaction logs that can't be replayed. |
+| `scope.free_space` | Less free space than the x64 system needs (default 20 GiB, or 110% of the target image + 2 GiB; pagefile/hiberfil/swapfile count as free since they're deleted). |
+| `scope.no_windows` | No Windows installation found at the given root. |
 | `scope.edition` | Editions outside Home/Pro/Enterprise/Education/LTSB/LTSC (e.g. IoT Enterprise non-LTSC, Server, Team). |
 | `scope.domain_joined` | Not refused: domain-joined machines are **beta** (machine account and cached logons carried, unverified until TR-003 includes a domain). |
 

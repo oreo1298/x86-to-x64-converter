@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://x2x.invalid/schema/assessment-v1.schema.json",
+  "title": "x2x assessment, schema version 1.x",
+  "description": "Output of 'x2x assess'. Stable contract: adding optional fields or reason codes is a minor version bump; renaming or removing anything, or changing a meaning, is a major bump (new file assessment-v2). Consumers (e.g. Rehome) should read items[] where outcome == 'wont_work' and key on reason_code.",
+  "type": "object",
+  "required": ["schema", "schema_version", "tool", "generated_at", "mode", "verdict", "source", "target", "checks", "items", "summary", "notes"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "x2x.assessment"},
+    "schema_version": {"type": "string", "pattern": "^1\\.[0-9]+$"},
+    "tool": {
+      "type": "object", "required": ["name", "version"], "additionalProperties": false,
+      "properties": {"name": {"const": "x2x"}, "version": {"type": "string"}}
+    },
+    "generated_at": {"type": ["string", "null"], "description": "ISO 8601 UTC, or null for reproducible output"},
+    "mode": {"enum": ["offline", "live"]},
+    "verdict": {
+      "enum": ["ok", "ok_with_warnings", "needs_live_check", "blocked"],
+      "description": "blocked: at least one check failed. needs_live_check: a fact (CPU, firmware) could only be inferred. ok_with_warnings: nothing blocks, read the warnings."
+    },
+    "source": {
+      "type": "object",
+      "required": ["windows_found", "os", "identity", "cpu", "users", "hives"],
+      "additionalProperties": true,
+      "properties": {
+        "windows_found": {"type": "boolean"},
+        "os": {
+          "type": ["object", "null"],
+          "properties": {
+            "product_name": {"type": ["string", "null"]},
+            "edition_id": {"type": ["string", "null"]},
+            "build": {"type": ["integer", "null"]},
+            "ubr": {"type": ["integer", "null"]},
+            "display_version": {"type": ["string", "null"]},
+            "arch": {"type": ["string", "null"]},
+            "product_key": {
+              "type": ["object", "null"],
+              "description": "Never the full key: only whether one is present, its last 5 characters, and whether it's a public generic/KMS key.",
+              "additionalProperties": false,
+              "properties": {"present": {"type": "boolean"}, "last5": {"type": ["string", "null"]}, "generic": {"type": "boolean"}}
+            }
+          }
+        },
+        "identity": {"type": ["object", "null"]},
+        "cpu": {"type": ["object", "null"]},
+        "firmware_type": {"enum": ["bios", "uefi", null]},
+        "users": {
+          "type": "array",
+          "items": {"type": "object", "required": ["sid", "profile"], "properties": {"sid": {"type": "string"}, "profile": {"type": "string"}}}
+        },
+        "hives": {"type": "object"}
+      }
+    },
+    "target": {
+      "type": ["object", "null"],
+      "properties": {
+        "path": {"type": "string"}, "index": {"type": "integer"}, "name": {"type": "string"}, "edition": {"type": "string"},
+        "arch": {"type": ["string", "null"]}, "build": {"type": ["integer", "null"]}, "spbuild": {"type": ["integer", "null"]},
+        "total_bytes": {"type": ["integer", "null"]}
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]+\\.[a-z0-9_.]+$"},
+          "status": {"enum": ["pass", "fail", "warn", "unknown", "skip", "info"]},
+          "reason_code": {"type": "string", "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"},
+          "message": {"type": "string"},
+          "details": {"type": "object"}
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "name", "reason_code", "outcome", "reason", "alternatives"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "description": "Stable, lower-case key: '<kind-prefix>:<identity>'"},
+          "kind": {"enum": ["application", "service", "driver", "plugin", "printer", "task", "startup", "odbc", "environment",
+                            "uwp", "network", "sxs", "program16"]},
+          "name": {"type": "string"},
+          "reason_code": {"type": "string", "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"},
+          "outcome": {"enum": ["migrates", "migrates_with_caveats", "needs_action", "wont_work", "info"]},
+          "reason": {"type": "string"},
+          "alternatives": {"type": "array", "items": {"type": "string"}},
+          "detail": {"type": "string"},
+          "publisher": {"type": "string"},
+          "version": {"type": "string"},
+          "path": {"type": "string"},
+          "evidence": {"type": "array", "items": {"type": "string"}},
+          "related": {"type": "array", "items": {"type": "string"}},
+          "files": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["checks", "items_by_outcome", "items_by_kind", "wont_work", "blockers"],
+      "additionalProperties": false,
+      "properties": {
+        "checks": {"type": "object"},
+        "items_by_outcome": {"type": "object"},
+        "items_by_kind": {"type": "object"},
+        "wont_work": {"type": "integer"},
+        "blockers": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "notes": {"type": "array", "items": {"type": "string"}}
+  }
+}
