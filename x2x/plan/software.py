@@ -202,18 +202,8 @@ class SoftwareBuild:
         return self.target.has(path) or self.target.has(map_software(path)[0])
 
     def _value_state(self, path: str, bnode, v: Value) -> str:
-        """same | changed | new, relative to the baseline (or to the x64 image)."""
-        if self.base:
-            bv = _Lookup.values(bnode).get(name_key(v.name)) if bnode is not None else None
-            if bv is None:
-                return "new"
-            return "same" if (bv.type, bv.data) == (v.type, v.data) else "changed"
-        k = name_key(v.name)
-        for p in {path, map_software(path)[0]}:
-            tv = _Lookup.values(self.target.get(p)).get(k)
-            if tv is not None:
-                return "same" if (tv.type, tv.data) == (v.type, v.data) else "changed"
-        return "new"
+        """same | changed | new, relative to the baseline (or to the x64 image). One-off use only."""
+        return self._state_in(self._refs(path, bnode), v)
 
     # -- destinations -------------------------------------------------------------
     @staticmethod
@@ -256,10 +246,34 @@ class SoftwareBuild:
             else:
                 self._new_key(child, cpath, chain + [child])
 
+    def _refs(self, path: str, bnode) -> list[dict[str, Value]]:
+        """The value maps a source value is compared with: the baseline key, or the x64 image's key at
+        the native path and then at the WOW64 path. Built once per key: keys can hold thousands of
+        values (SharedDLLs, Installer\\Folders), so per-value lookups would be quadratic."""
+        if self.base:
+            return [_Lookup.values(bnode)]
+        out, seen = [], set()
+        for p in (path, map_software(path)[0]):
+            if name_key(p) not in seen:
+                seen.add(name_key(p))
+                out.append(_Lookup.values(self.target.get(p)))
+        return out
+
+    @staticmethod
+    def _state_in(refs: list[dict[str, Value]], v: Value) -> str:
+        k = name_key(v.name)
+        for m in refs:
+            tv = m.get(k)
+            if tv is not None:
+                return "same" if (tv.type, tv.data) == (v.type, v.data) else "changed"
+        return "new"
+
     def _values(self, skey, path: str, chain: list, bnode, rule: Optional[Rule]) -> None:
         changed_names = []
+        refs = self._refs(path, bnode)
+        out_maps: dict[str, dict[str, Value]] = {}
         for v in skey.iter_values():
-            state = self._value_state(path, bnode, v)
+            state = self._state_in(refs, v)
             if state == "same":
                 continue
             dests, why = self._value_dests(path, rule, v, state)
@@ -271,7 +285,10 @@ class SoftwareBuild:
                 continue
             secret = rule is not None and name_key(v.name) in rule.secret_values
             for d in dests:
-                cur = _value_of(self._out_get(d), v.name)
+                dk = name_key(d)
+                if dk not in out_maps:
+                    out_maps[dk] = _Lookup.values(self._out_get(d))
+                cur = out_maps[dk].get(name_key(v.name))
                 nv = self._rv(path, d, v, record=False, secret=secret)
                 if cur is not None and (cur.type, cur.data) == (nv.type, nv.data):
                     continue
@@ -280,6 +297,7 @@ class SoftwareBuild:
                     continue
                 self._rv(path, d, v, record=True, secret=secret)
                 self._ensure(d, chain).set_value(nv.name, nv.type, nv.data)
+                out_maps[dk][name_key(nv.name)] = nv
                 self.ops.append({"op": "set_value", "src": path, "dst": d, "value": v.name, "reason": why})
         if changed_names:
             self.settings_not_carried.append({"src": path, "values": sorted(changed_names, key=str.lower)})

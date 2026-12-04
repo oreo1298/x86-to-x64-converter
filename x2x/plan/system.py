@@ -263,15 +263,15 @@ class SystemBuild:
             stack = [(rule.path, snode)]
             while stack:
                 rel, sk = stack.pop()
-                tnode = self.tgt.get(rel)
-                bnode = self.base.get(rel) if self.base else None
+                tmap = _Lookup.values(self.tgt.get(rel))
+                bmap = _Lookup.values(self.base.get(rel) if self.base else None)
                 for v in sk.iter_values():
                     if not rule.covers(v.name):
                         continue
                     nv = self._rv(rel, v, record=False)
-                    if _same(_value_of(tnode, v.name), nv):
+                    if _same(tmap.get(name_key(v.name)), nv):
                         continue
-                    if rule.kind == "setting" and self.base is not None and _same(_value_of(bnode, v.name), v):
+                    if rule.kind == "setting" and self.base is not None and _same(bmap.get(name_key(v.name)), v):
                         continue                                   # not changed by the user: x64's default stands
                     self._rv(rel, v, record=True)
                     self._set(rel, nv)
@@ -409,11 +409,11 @@ class SystemBuild:
         snode = self.src.get(ENV_KEY)
         if snode is None:
             return
-        tnode = self.tgt.get(ENV_KEY)
-        bnode = self.base.get(ENV_KEY) if self.base else None
+        tmap = _Lookup.values(self.tgt.get(ENV_KEY))
+        bmap = _Lookup.values(self.base.get(ENV_KEY) if self.base else None)
         for v in sorted(snode.iter_values(), key=lambda x: x.name.lower()):
             k = name_key(v.name)
-            tv, bv = _value_of(tnode, v.name), _value_of(bnode, v.name)
+            tv, bv = tmap.get(k), bmap.get(k)
             if k in ENV_WINDOWS:
                 if tv is not None and not _same(tv, v):
                     self.not_carried.append({"kind": "environment", "key": ENV_KEY, "value": v.name,
@@ -474,10 +474,10 @@ class SystemBuild:
         snode = self.src.get(rel)
         if snode is None:
             return
-        tnode = self.tgt.get(rel)
-        bnode = self.base.get(rel) if self.base else None
+        tmap = _Lookup.values(self.tgt.get(rel))
+        bmap = _Lookup.values(self.base.get(rel) if self.base else None)
         for v in sorted(snode.iter_values(), key=lambda x: x.name.lower()):
-            self._three_way(rel, v, _value_of(tnode, v.name), _value_of(bnode, v.name), kind)
+            self._three_way(rel, v, tmap.get(name_key(v.name)), bmap.get(name_key(v.name)), kind)
 
     # -- plug-ins that can't cross ------------------------------------------------
     def _plugins(self) -> None:

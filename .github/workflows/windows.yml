@@ -9,6 +9,8 @@ on:
       - 'firstboot/**'
       - 'x2x/backends/windows/**'
       - 'x2x/hive/**'
+      - 'x2x/plan/software.py'
+      - 'x2x/plan/system.py'
       - 'x2x/assess/cpu.py'
       - 'tests/windows/**'
       - 'tools/package/**'
@@ -17,7 +19,7 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Parse every PowerShell script (Windows PowerShell 5.1 parser)
@@ -55,7 +57,7 @@ jobs:
           python tests/windows/check_live.py "${{ runner.temp }}/live/live.json"
       - name: Plan builds on the runner's real SOFTWARE/SYSTEM, loaded back by Windows
         if: always()
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: python tests/windows/plan_smoke.py "${{ runner.temp }}/plansmoke"
       - uses: actions/setup-python@v5
         if: always()

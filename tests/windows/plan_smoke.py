@@ -29,9 +29,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from x2x.core.paths import WinEnv  # noqa: E402
 from x2x.core.rewrite import PathRewriter  # noqa: E402
-from x2x.hive.diff import diff_trees  # noqa: E402
 from x2x.hive.regf import Hive, name_key, write_hive  # noqa: E402
-from x2x.hive.tree import Overlay  # noqa: E402
+from x2x.hive.tree import DELETED, Overlay  # noqa: E402
 from x2x.plan.software import SoftwareBuild  # noqa: E402
 from x2x.plan.bootkey import control_sets  # noqa: E402
 from x2x.plan.system import SystemBuild  # noqa: E402
@@ -183,10 +182,34 @@ def reg_save(key: str, dst: Path) -> None:
         raise SystemExit(f"reg save {key} failed: {r.stdout}{r.stderr}")
 
 
-def changed_keys(target, out) -> list[str]:
-    """Key paths the build added or whose values changed (sorted, unique)."""
-    keys = {c.path for c in diff_trees(target, out) if c.op in ("key_added", "value_added", "value_changed", "value_removed")}
-    return sorted(keys, key=name_key)
+def touched(build, back: Hive) -> tuple[list[str], list[str]]:
+    """Walk the build and the re-read hive side by side, following only what the build touched
+    (Overlay nodes it changed; subtrees it put in whole are walked entirely). Returns the touched
+    key paths and the ones whose values or subkey count differ after the write."""
+    paths: list[str] = []
+    bad: list[str] = []
+    stack = [("", build, back.root)]
+    while stack:
+        p, a, b = stack.pop()
+        ov = isinstance(a, Overlay)
+        if not ov or a._values or a._attrs:
+            paths.append(p)
+            va = {name_key(v.name): (v.type, bytes(v.data)) for v in a.iter_values()}
+            vb = {name_key(v.name): (v.type, v.data) for v in b.values()}
+            if va != vb or len(list(a.iter_children())) != b.subkey_count:
+                bad.append(f"{p}: differs after write")
+        kids = [c for c in a._children.values() if c is not DELETED] if ov else list(a.iter_children())
+        if not kids:
+            continue
+        bk = {name_key(k.name): k for k in b.subkeys()}
+        for c in kids:
+            cp = f"{p}\\{c.name}" if p else c.name
+            kb = bk.get(name_key(c.name))
+            if kb is None:
+                bad.append(f"{cp}: missing in the written hive")
+            else:
+                stack.append((cp, c, kb))
+    return paths, bad
 
 
 def one(name: str, src: Hive, out_dir: Path, on_windows: bool) -> dict:
@@ -194,47 +217,54 @@ def one(name: str, src: Hive, out_dir: Path, on_windows: bool) -> dict:
     r: dict = {"source_bytes": len(src.buf)}
     arm = False
     t = time.time()
+
+    def lap(what: str) -> float:
+        nonlocal t
+        dt = round(time.time() - t, 1)
+        log(f"  {name}: {what} in {dt}s")
+        t = time.time()
+        return dt
+
+    log(f"{name}: {r['source_bytes'] / 2**20:.1f} MiB")
     if name == "SOFTWARE":
         tgt, removed = software_target(src.root)
-        build, rep = SoftwareBuild(src.root, tgt, rewriter=rw, timestamp=src.base.timestamp).run()
     else:
         tgt, removed = system_target(src.root)
+    r["removed_from_target"] = len(removed)
+    r["target_seconds"] = lap(f"stand-in image (removed {len(removed)} keys)")
+    if name == "SOFTWARE":
+        build, rep = SoftwareBuild(src.root, tgt, rewriter=rw, timestamp=src.base.timestamp).run()
+    else:
         arm = src.root.subkey("Setup") is not None      # synthetic test hives have none
         build, rep = SystemBuild(src.root, tgt, rewriter=rw, timestamp=src.base.timestamp,
                                  launcher=LAUNCHER if arm else None).run()
-    r["removed_from_target"] = len(removed)
-    r["build_seconds"] = round(time.time() - t, 1)
     r["ops"] = len(rep["ops"])
     r["ops_by_kind"] = {}
     for o in rep["ops"]:
         r["ops_by_kind"][o["op"]] = r["ops_by_kind"].get(o["op"], 0) + 1
     r["rewrites"] = len(rep["rewrites"])
     r["binary_mentions"] = len(rep["binary_mentions"])
-    t = time.time()
+    r["build_seconds"] = lap(f"build: {r['ops']} ops, {r['rewrites']} rewrites")
     data = write_hive(build, timestamp=src.base.timestamp, template=src.base)
-    r["write_seconds"] = round(time.time() - t, 1)
     r["output_bytes"] = len(data)
     path = out_dir / f"{name}.x2x"
     path.write_bytes(data)
     (out_dir / f"build-{name}.json").write_text(json.dumps(rep, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    t = time.time()
+    r["write_seconds"] = lap(f"write: {len(data) / 2**20:.1f} MiB")
     back = Hive(data)
-    ch_overlay = changed_keys(tgt, build)
-    ch_written = changed_keys(tgt, back.root)
-    r["changed_keys"] = len(ch_written)
-    r["roundtrip_ok"] = ch_overlay == ch_written
-    r["diff_seconds"] = round(time.time() - t, 1)
+    paths, rt = touched(build, back)
+    paths.sort(key=name_key)
+    r["changed_keys"] = len(paths)
+    r["roundtrip_ok"] = not rt
+    r["roundtrip_problems"] = rt[:20]
+    r["roundtrip_seconds"] = lap(f"re-read {len(paths)} touched keys, {len(rt)} differ")
     if name == "SYSTEM" and arm:
         setup = back.key("Setup")
         cmd = setup.value("CmdLine") if setup is not None else None
         r["launcher_armed"] = cmd is not None and cmd.data.decode("utf-16-le").rstrip("\0") == LAUNCHER
     if on_windows:
-        r["windows"] = windows_check(str(path), ch_written, back)
-    log(f"{name}: {r['source_bytes'] / 2**20:.1f} MiB in, removed {len(removed)}, ops {r['ops']} {r['ops_by_kind']}, "
-        f"rewrites {r['rewrites']}, build {r['build_seconds']}s, write {r['write_seconds']}s, "
-        f"changed keys {r['changed_keys']}, round trip {'ok' if r['roundtrip_ok'] else 'DIFFERS'}"
-        + (f", windows checked {r['windows']['checked_keys']} keys in {r['windows']['seconds']}s, "
-           f"{len(r['windows']['mismatches'])} mismatches" if on_windows else ""))
+        r["windows"] = windows_check(str(path), paths, back)
+        lap(f"Windows load + compare: {r['windows']['checked_keys']} keys, {len(r['windows']['mismatches'])} mismatches")
     return r
 
 
@@ -242,7 +272,7 @@ def problems(r: dict) -> list[str]:
     out = []
     for name, x in r.items():
         if not x["roundtrip_ok"]:
-            out.append(f"{name}: written hive differs from the build overlay")
+            out.append(f"{name}: written hive differs from the build overlay: {x['roundtrip_problems'][:5]}")
         if x["rewrites"] == 0 or x["ops"] == 0:
             out.append(f"{name}: build did nothing (ops {x['ops']}, rewrites {x['rewrites']}): smoke test is vacuous")
         if name == "SYSTEM" and x.get("launcher_armed") is False:
