@@ -69,16 +69,16 @@ def cmd_assess(a: argparse.Namespace) -> int:
     return EXIT_BLOCKED if doc["verdict"] == "blocked" else EXIT_OK
 
 
-def cmd_plan(a: argparse.Namespace) -> int:
-    """Assess, then decide every operation; write plan.json (+ the built hives). Never writes to the source."""
+def _plan(a: argparse.Namespace, prog: str = "x2x plan"):
+    """Assess, plan and replay in memory. Returns (exit code, context or None). Writes nothing."""
     from x2x.assess.run import assess
     from x2x.core.srcview import SourceView
     from x2x.core.wimtool import WimError
     from x2x.plan.inputs import load_baseline, load_image
-    from x2x.plan.plan import PlanInputs, PlanRefused, make_plan, render_dry_run
+    from x2x.plan.plan import PlanInputs, PlanRefused, make_plan
     if not os.path.isdir(a.root):
-        print(f"x2x plan: {a.root} is not a directory", file=sys.stderr)
-        return EXIT_ERROR
+        print(f"{prog}: {a.root} is not a directory", file=sys.stderr)
+        return EXIT_ERROR, None
     view = SourceView(a.root)
     sysp = SourceView(a.system_partition) if a.system_partition else None
     if a.index is None:
@@ -90,33 +90,33 @@ def cmd_plan(a: argparse.Namespace) -> int:
         try:
             a.index = pick_index(a.image, edition or "")
         except (OSError, ValueError) as e:
-            print(f"x2x plan: {e}", file=sys.stderr)
-            return EXIT_ERROR
-        print(f"x2x plan: using image index {a.index} ({edition})", file=sys.stderr)
+            print(f"{prog}: {e}", file=sys.stderr)
+            return EXIT_ERROR, None
+        print(f"{prog}: using image index {a.index} ({edition})", file=sys.stderr)
     doc = assess(view, device_path=a.device, system_partition=sysp, image_path=a.image, image_index=a.index,
                  drivers_supplied=a.driver or [], scan_16bit=False)
     if doc["verdict"] == "blocked":
-        print("x2x plan: refused, the assessment is BLOCKED:", file=sys.stderr)
+        print(f"{prog}: refused, the assessment is BLOCKED:", file=sys.stderr)
         for c in doc["checks"]:
             if c["status"] == "fail":
                 print(f"  - {c['id']}: {c['message']}", file=sys.stderr)
-        return EXIT_BLOCKED
+        return EXIT_BLOCKED, None
     try:
         listing, isw, isy = load_image(a.image, a.index)
         bl = load_baseline(a.baseline) if a.baseline else (None, None, None)
     except (WimError, OSError) as e:
-        print(f"x2x plan: {e}", file=sys.stderr)
-        return EXIT_ERROR
+        print(f"{prog}: {e}", file=sys.stderr)
+        return EXIT_ERROR, None
     tgt = doc.get("target") or {}
     image = {"path": os.path.abspath(a.image), "index": a.index, "name": tgt.get("name"),
              "edition": tgt.get("edition"), "build": tgt.get("build"), "arch": tgt.get("arch")}
     try:
         plan = make_plan(PlanInputs(view, doc, image, listing, isw, isy, bl[0], bl[1], bl[2]))
     except PlanRefused as e:
-        print("x2x plan: refused:", file=sys.stderr)
+        print(f"{prog}: refused:", file=sys.stderr)
         for r in e.reasons:
             print(f"  - {r}", file=sys.stderr)
-        return EXIT_BLOCKED
+        return EXIT_BLOCKED, None
     # Replay every op on an in-memory copy of the volume (the M4 executor, VirtualVolume):
     # a plan whose preconditions don't hold all the way through is reported, never executed.
     from x2x.plan.files import ViewListing
@@ -128,6 +128,17 @@ def cmd_plan(a: argparse.Namespace) -> int:
                          system_listing=ViewListing(sysp) if sysp is not None else None)
     except (StageError, VolumeError) as e:
         replay_error = str(e)
+    return EXIT_OK, {"plan": plan, "doc": doc, "view": view, "sysp": sysp, "listing": listing,
+                     "replay": None if replay_error else replay, "replay_error": replay_error}
+
+
+def cmd_plan(a: argparse.Namespace) -> int:
+    """Assess, then decide every operation; write plan.json (+ the built hives). Never writes to the source."""
+    from x2x.plan.plan import render_dry_run
+    rc, ctx = _plan(a)
+    if ctx is None:
+        return rc
+    plan, doc, replay, replay_error = ctx["plan"], ctx["doc"], ctx["replay"], ctx["replay_error"]
     if a.out:
         os.makedirs(a.out, exist_ok=True)
         with open(os.path.join(a.out, "plan.json"), "wb") as f:
@@ -149,6 +160,112 @@ def cmd_plan(a: argparse.Namespace) -> int:
     if not a.quiet:
         print(f"replay: all {replay['ran']} operations run cleanly on an in-memory copy of the volume")
     return EXIT_OK
+
+
+def _backup_ok(a: argparse.Namespace, prog: str) -> bool:
+    ev = (a.backup_verified or "").strip()
+    if len(ev) < 8:
+        print(f"{prog}: --execute needs --backup-verified \"<evidence>\": what verified backup or image of this disk "
+              "exists and how it was checked (e.g. 'Macrium image D:\\img\\pc.mrimg, verified 2026-12-04')",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def cmd_convert(a: argparse.Namespace) -> int:
+    """Re-plan, require the identical plan the operator reviewed, then run it (offline stage)."""
+    import hashlib
+    prog = "x2x convert"
+    pj = os.path.join(a.plan, "plan.json") if os.path.isdir(a.plan) else a.plan
+    try:
+        with open(pj, "rb") as f:
+            want = hashlib.sha256(f.read()).hexdigest()
+    except OSError as e:
+        print(f"{prog}: can't read the reviewed plan: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    rc, ctx = _plan(a, prog)
+    if ctx is None:
+        return rc
+    plan = ctx["plan"]
+    if plan.sha256() != want:
+        print(f"{prog}: refused: planning again gives a different plan ({plan.sha256()[:16]}…, reviewed "
+              f"{want[:16]}…). The machine, the image or x2x changed since {pj} was made: run x2x plan "
+              "again and review it (D-013).", file=sys.stderr)
+        return EXIT_BLOCKED
+    if ctx["replay_error"]:
+        print(f"{prog}: the plan doesn't replay cleanly in memory: {ctx['replay_error']}", file=sys.stderr)
+        return EXIT_ERROR
+    if not a.execute:
+        print(f"dry run: the reviewed plan ({want[:16]}…) still matches; all {ctx['replay']['ran']} operations run "
+              "cleanly on an in-memory copy of the volume. Nothing was written. To convert, add --execute "
+              "--backup-verified \"<evidence>\".")
+        return EXIT_OK
+    if not _backup_ok(a, prog):
+        return EXIT_BLOCKED
+    from x2x.stage.payload import payload_ready
+    ready, why = payload_ready()
+    if not ready:
+        print(f"{prog}: refused: {why}", file=sys.stderr)
+        return EXIT_NOT_YET
+    print(f"{prog}: executing on real disks isn't wired yet (M4, see STATUS.md)", file=sys.stderr)
+    return EXIT_NOT_YET
+
+
+def cmd_rollback(a: argparse.Namespace) -> int:
+    """Undo a conversion (or a stopped one) from the journal on the volume. Dry run unless --execute."""
+    from x2x.stage import journal as jmod
+    from x2x.stage.executor import JOURNAL, STATE
+    prog = "x2x rollback"
+    jp = os.path.join(a.root, *JOURNAL.split("\\"))
+    pp = os.path.join(a.root, *STATE.split("\\"), "plan.json")
+    if not os.path.isfile(jp) or not os.path.isfile(pp):
+        print(f"{prog}: no x2x journal/plan under {a.root}: nothing to roll back", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        st = jmod.state(jmod.read(jp))
+        with open(pp, "rb") as f:
+            plan = json.loads(f.read())
+    except (OSError, ValueError, jmod.JournalError) as e:
+        print(f"{prog}: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    ops = {o["id"]: o for o in plan.get("ops", [])}
+    todo = list(reversed(st.applied))
+    print(f"{len(todo)} operation(s) to undo, newest first" + (" (conversion was sealed)" if st.sealed else ""))
+    for i in todo:
+        o = ops.get(i, {})
+        print(f"  {i} {o.get('op', '?'):<22} undo: {(o.get('undo') or {}).get('op', '?')}")
+    if not a.execute:
+        print("dry run: nothing was changed. To roll back, add --execute --backup-verified \"<evidence>\".")
+        return EXIT_OK
+    if not _backup_ok(a, prog):
+        return EXIT_BLOCKED
+    if sys.platform != "win32":
+        print(f"{prog}: executing needs the WinPE backend; the Linux (ntfs-3g) backend is M5", file=sys.stderr)
+        return EXIT_NOT_YET
+    import hashlib  # UNTESTED-ON-WINDOWS
+    from x2x.backends.windows.volume import WindowsVolume
+    from x2x.stage.executor import Executor, StageError
+    with open(pp, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    vol = WindowsVolume(a.root)
+    sysvol = WindowsVolume(a.system_partition) if a.system_partition else vol
+    try:
+        res = Executor(plan, sha, vol, sysvol, log=print).rollback()
+    except StageError as e:
+        print(f"{prog}: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"rolled back: {res['undone']} operation(s) undone")
+    return EXIT_OK
+
+
+def _plan_args(sp: argparse.ArgumentParser) -> None:
+    sp.add_argument("--root", required=True, help="mounted Windows volume (ntfs-3g mount point, WinPE drive letter)")
+    sp.add_argument("--image", required=True, help="target x64 install.wim/esd")
+    sp.add_argument("--index", type=int, help="image index (default: the amd64 image of the source's edition)")
+    sp.add_argument("--device", help="raw disk or disk image holding the volume")
+    sp.add_argument("--system-partition", help="mounted 'System Reserved' partition")
+    sp.add_argument("--baseline", help="x86 baseline: collector fixture of a clean install of the same build/edition")
+    sp.add_argument("--driver", action="append", help="x64 driver (.inf) for the boot storage controller; repeatable")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -174,19 +291,29 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("plan", help="read-only: decide every operation of the conversion and write plan.json",
                         description="Assess, then plan the conversion against a target x64 image. Writes nothing to the "
                                     "source. Exit code 0 = planned, 2 = refused (blocked), 1 = error.")
-    sp.add_argument("--root", required=True, help="mounted Windows volume (ntfs-3g mount point, WinPE drive letter)")
-    sp.add_argument("--image", required=True, help="target x64 install.wim/esd")
-    sp.add_argument("--index", type=int, help="image index (default: the amd64 image of the source's edition)")
-    sp.add_argument("--device", help="raw disk or disk image holding the volume")
-    sp.add_argument("--system-partition", help="mounted 'System Reserved' partition")
-    sp.add_argument("--baseline", help="x86 baseline: collector fixture of a clean install of the same build/edition")
-    sp.add_argument("--driver", action="append", help="x64 driver (.inf) for the boot storage controller; repeatable")
+    _plan_args(sp)
     sp.add_argument("--out", help="write plan.json, plan.sha256 and assessment.json here")
     sp.add_argument("--keep-hives", action="store_true", help="also write the built hives to <out>/hives (for inspection)")
     sp.add_argument("--dry-run", action="store_true", help="print every operation, phase by phase")
     sp.add_argument("--quiet", action="store_true", help="print nothing on success")
     sp.set_defaults(func=cmd_plan)
-    for name in ("convert", "verify", "finalize", "rollback"):
+    sc = sub.add_parser("convert", help="run a reviewed plan: dry run unless --execute --backup-verified",
+                        description="Plans again from the same inputs and refuses unless the result is byte-identical "
+                                    "to the reviewed plan.json. Without --execute it only replays the plan in memory.")
+    _plan_args(sc)
+    sc.add_argument("--plan", required=True, help="the reviewed plan.json (or the --out directory of x2x plan)")
+    sc.add_argument("--execute", action="store_true", help="write to the disk (needs --backup-verified)")
+    sc.add_argument("--backup-verified", metavar="EVIDENCE", help="what verified backup/image of this disk exists")
+    sc.set_defaults(func=cmd_convert)
+    sr = sub.add_parser("rollback", help="undo a conversion from its journal: dry run unless --execute",
+                        description="Reads $X2X\\state\\journal.jsonl and plan.json on the volume and undoes every "
+                                    "applied operation, newest first. Possible until finalize.")
+    sr.add_argument("--root", required=True, help="the converted Windows volume")
+    sr.add_argument("--system-partition", help="mounted 'System Reserved' partition (bootmgr)")
+    sr.add_argument("--execute", action="store_true", help="write to the disk (needs --backup-verified)")
+    sr.add_argument("--backup-verified", metavar="EVIDENCE", help="what verified backup/image of this disk exists")
+    sr.set_defaults(func=cmd_rollback)
+    for name in ("verify", "finalize"):
         sp = sub.add_parser(name)
         sp.set_defaults(func=_not_yet(name))
     return p

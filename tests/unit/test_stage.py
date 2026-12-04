@@ -225,3 +225,40 @@ def test_memory_journal_state():
     j.record("undo_done", "00002")
     j.record("begin", "00002")                         # re-run after the undo: applied again
     assert jmod.state(j.events).applied == ["00001", "00002"]
+
+
+def test_cli_convert_and_rollback_gates(planned, work, tmp_path, monkeypatch, capsys):
+    """convert: dry run unless --execute; refuses a plan that no longer matches, missing evidence,
+    and (until the first-boot payload exists) any real write. rollback: lists the journal."""
+    from x2x import cli
+    import x2x.assess.run as run_mod
+    real = run_mod.assess
+    monkeypatch.setattr(run_mod, "assess", lambda *a, **k: real(*a, **{**k, "extra_facts": FREE}))
+    vol, plan, listing, doc = planned
+    wim = plan.doc["target_image"]["path"]
+    out = tmp_path / "out"
+    args = ["--root", str(vol), "--image", wim, "--index", "1"]
+    assert cli.main(["plan", *args, "--out", str(out), "--quiet"]) == 0
+    before = _snapshot(vol)
+
+    assert cli.main(["convert", *args, "--plan", str(out)]) == 0
+    assert "Nothing was written" in capsys.readouterr().out
+
+    tampered = tmp_path / "tampered.json"
+    tampered.write_bytes((out / "plan.json").read_bytes() + b" ")
+    assert cli.main(["convert", *args, "--plan", str(tampered)]) == 2
+    assert "different plan" in capsys.readouterr().err
+
+    assert cli.main(["convert", *args, "--plan", str(out), "--execute"]) == 2
+    assert "--backup-verified" in capsys.readouterr().err
+    assert cli.main(["convert", *args, "--plan", str(out), "--execute", "--backup-verified", "test VM snapshot clean"]) == 3
+    assert "first-boot payload" in capsys.readouterr().err
+    assert _snapshot(vol) == before and not (vol / "$X2X").exists()
+
+    # rollback (dry run) on a volume the executor converted
+    root, wplan, wdoc = work
+    _executor(root, wplan, wdoc).run()
+    assert cli.main(["rollback", "--root", str(root)]) == 0
+    text = capsys.readouterr().out
+    assert "conversion was sealed" in text and "Nothing was changed" not in text and "dry run: nothing was changed" in text
+    assert LocalVolume(str(root)).exists(SEALED)
