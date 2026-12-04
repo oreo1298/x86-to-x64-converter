@@ -1,5 +1,5 @@
 """Windows path handling shared by assess (resolve what a registry path points at) and
-the plan's path rewriter (M2).
+the plan's path rewriter (x2x/core/rewrite.py).
 
 Everything works on strings: no Windows APIs. A `WinEnv` carries the source
 machine's environment (from its hives), so `%ProgramFiles%` etc. expand to what
@@ -145,3 +145,4 @@ def under(path: str, prefix: str) -> bool:
     """Case-insensitive 'path is prefix or inside prefix' for DOS paths."""
     p, q = path.lower().rstrip("\\"), prefix.lower().rstrip("\\")
     return p == q or p.startswith(q + "\\")
+

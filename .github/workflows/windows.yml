@@ -44,7 +44,7 @@ jobs:
           python -m pip install -q pytest
           python tests/windows/hive_diag.py "${{ runner.temp }}/hivediag"
       - name: Python tests that need real Windows APIs
-        run: python -m pytest -q -ra
+        run: python -m pytest -q -ra -rP
       - name: Live assessment on the runner (x64 Windows, so it must be blocked by scope.source_arch)
         if: always()
         run: |
