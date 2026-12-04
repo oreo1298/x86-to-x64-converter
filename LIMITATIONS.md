@@ -52,6 +52,8 @@ qualifies (x2x doesn't do that).
 | `inproc.ime_tsf` | 32-bit IMEs / TSF text services | Run in 64-bit processes too (only usable in 32-bit apps). | Vendor x64 version. |
 | `inproc.winsock_lsp` | 32-bit Winsock LSPs / namespace providers | 64-bit processes need a 64-bit catalog entry; a half-registered LSP can break networking, so x2x does not carry them. | Vendor x64 version. |
 | `inproc.lsa_package` | 32-bit LSA authentication/notification/security packages and password filters | lsass is 64-bit and can't load them; a missing one can break logon, so x2x removes them from the Lsa lists and reports them. | Vendor x64 version. |
+| `inproc.appcert_dll` | `AppCertDlls` entries (loaded into every process that calls CreateProcess) | Nearly every such process is 64-bit on x64; a 32-bit DLL there can only fail. Not carried. | Vendor x64 version. |
+| `native.boot_execute` | Third-party `BootExecute` programs (antivirus boot-time scanners, defrag/cleanup at boot) | Native NT programs run before Win32 starts; x64 Windows can't run a 32-bit one. Not carried; Windows' own `autocheck autochk *` stands. | Vendor x64 version. |
 | `inproc.winlogon_notify` | Legacy Winlogon notification DLLs | winlogon is 64-bit. | Vendor x64 version. |
 | `service.svchost_dll` | Third-party `ServiceDll` services hosted in svchost | svchost is 64-bit on x64 and can't load a 32-bit ServiceDll. | Vendor x64 version. |
 | `com.complus_catalog` | The COM+ catalog (`%windir%\Registration`) | Microsoft KB 2481190: an x86 COM+ catalog moved to x64 corrupts COM+. x2x keeps the x64 catalog; third-party COM+ applications must be re-imported (flagged `needs_action`). | Export/import with Component Services. |
@@ -97,6 +99,24 @@ qualifies (x2x doesn't do that).
   image as the baseline ("target-as-baseline" mode). Leftover x86-only Windows keys
   then end up, harmlessly, in `WOW6432Node`, and changed Windows settings can't be
   detected. The plan states which mode it used.
+
+- **SYSTEM** (DESIGN §6.3): only identity, an allowlist of settings, third-party
+  user-mode services, event-log sources, environment, firewall rules, shares and
+  `MountedDevices` are carried. Hardware state (`Enum`, `Control\Class`), drivers,
+  Windows' service configuration (except start-type changes, with a baseline) and
+  network adapter settings come from the x64 image; adapters are reconfigured by
+  MAC at first boot (§6.7). The **system locale** (language for non-Unicode
+  programs) is reapplied at first boot with `Set-WinSystemLocale`, not by copying
+  NLS keys.
+- **Changed Windows settings in SYSTEM without a baseline**: in target-as-baseline
+  mode a Windows service start type or a Windows firewall rule that differs from
+  the x64 image can't be told apart from an x86/x64 difference, so the x64 value
+  stands and the plan lists it (`differs_from_target_no_baseline`). With the
+  golden-VM baseline they are carried.
+- **The image's specialize/OOBE pass doesn't run** (D-011): the machine keeps its
+  identity (SID, accounts, name) instead of being set up as new. Anything a
+  Windows component would only do at specialize and that x2x's first-boot stage
+  doesn't redo is a gap; TR-003 is where it shows up.
 
 ## Registry values left alone on purpose
 

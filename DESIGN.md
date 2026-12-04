@@ -219,7 +219,7 @@ x64 image. Classification, in order:
 | Hive | Strategy |
 |---|---|
 | SOFTWARE | Start from the x64 image's SOFTWARE (Overlay). Graft third-party subtrees from x86 SOFTWARE into their x64 location per §6.1 with value rewriting (§6.4). Merge selected shared keys value-by-value. |
-| SYSTEM | Start from the x64 image's SYSTEM. **Never wholesale.** Carry: ComputerName (both keys + Tcpip Hostname/NV Hostname), TimeZoneInformation, LSA boot key (§6.6), third-party Win32 user-mode services (§8) with rewritten ImagePath, `MountedDevices` entries for non-system volumes, firewall rules (`SharedAccess\Parameters\FirewallPolicy\FirewallRules` third-party entries with rewritten app paths), Session Manager\Environment additions (rewritten), `Control\Print` → captured for first-boot recreation, LanmanServer shares, Session Manager\PendingFileRename = refused at assess. Network adapter config → captured (§6.7). |
+| SYSTEM | Start from the x64 image's SYSTEM. **Never wholesale.** Carry: ComputerName (both keys + Tcpip Hostname/NV Hostname), TimeZoneInformation, LSA boot key (§6.6), third-party Win32 user-mode services (§8) with rewritten ImagePath (and their SafeBoot entries), `MountedDevices` from the source (same disks: D-012), event-log sources, firewall rules (`SharedAccess\Parameters\FirewallPolicy\FirewallRules` third-party entries with rewritten app paths), Session Manager\Environment additions (rewritten; PATH-like lists merged item by item), `Control\Print` → captured for first-boot recreation, LanmanServer shares, Session Manager\PendingFileRename = refused at assess. Network adapter config → captured (§6.7). System locale → first boot (`Set-WinSystemLocale`). Three-way merge against the x86 baseline: D-012. Code: `x2x/plan/system.py`. |
 | SAM, SECURITY | Transplanted **as-is** from x86 (byte-identical copies of clean hives), together with the boot key (§6.6). |
 | DEFAULT (`.DEFAULT` user) | x64 image's. |
 | User NTUSER.DAT | Kept (renamed original + rewritten copy): Overlay on the user's own hive with value rewriting under `Software` (shared on x64). Windows-owned per-user state that encodes x86 paths gets rewritten, not dropped. |
@@ -459,6 +459,11 @@ picked by TR-004, both are cheap to try in one VM run):
   runs its own specialize steps.
 - A service wrapper (like virt-v2v's rhsrvany) if CmdLine proves unsuitable.
 
+The image's own specialize/OOBE never runs (D-011): the SYSTEM build replaces
+`Setup\CmdLine` (`oobe\windeploy.exe` in the image) with ours and sets
+`OOBEInProgress=0`; the offline stage marks `ImageState` complete (SOFTWARE and
+`%windir%\Setup\State\State.ini`), so a launcher failure can't fall into OOBE.
+
 Steps (each idempotent, logged to `\$X2X\state\firstboot\log.txt`, results to JSON):
 1. Clear the launcher first (so a crash can't loop the machine).
 2. PnP: let device install finish (`pnputil /scan-devices`, wait for no pending installs);
@@ -472,7 +477,9 @@ Steps (each idempotent, logged to `\$X2X\state\firstboot\log.txt`, results to JS
 8. Product key: if one was decoded from `DigitalProductId`, `slmgr /ipk`; record `slmgr /dli` and `/xpr`.
 9. WinRE: `reagentc /enable`.
 10. Verification (§12), report, screenshot per app.
-11. Reboot once if anything requires it.
+11. System locale, if the plan lists one (`Set-WinSystemLocale`; needs the reboot below).
+12. Mark setup complete (`SystemSetupInProgress=0`, `SetupType=0`, `ImageState`), D-011.
+13. Reboot once if anything requires it.
 
 ## 12. Verification
 

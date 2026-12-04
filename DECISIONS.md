@@ -158,3 +158,58 @@ refuse. Plans and journals record SHA-256-based fingerprints, never the key.
 **Why.** Windows can boot from LastKnownGood or another set, and SAM/SECURITY
 are only readable under the matching key. The key decrypts every local
 password hash, so it must not reach logs.
+
+## D-011 (2026-12-04): The x64 image's specialize/OOBE pass never runs; our first-boot stage replaces it
+
+**Decision.** An x64 `install.wim` image is generalized: on first boot it runs
+specialize (`oobe\windeploy.exe` from `SYSTEM\Setup\CmdLine`) and then OOBE. x2x
+doesn't let that happen. The SYSTEM build replaces the launcher in `SYSTEM\Setup`
+with ours (`CmdLine` = the first-boot stage, `SetupType=2`,
+`SystemSetupInProgress=1`, `OOBEInProgress=0`, `SetupPhase=0`) and records the
+image's original values in the plan. The first-boot stage clears them as its
+first step (DESIGN §11), and as its last step it marks the image state complete
+(`SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State\ImageState` and
+`%windir%\Setup\State\State.ini` = `IMAGE_STATE_COMPLETE`). The offline stage
+already writes the same into SOFTWARE and State.ini, so a launcher that fails
+early can't drop the machine into OOBE.
+
+**Why.** Specialize gives a generalized image a new machine SID and OOBE creates
+a new user. Both are wrong here. The transplanted SAM and SECURITY carry the
+machine's SID, accounts and secrets, and every profile, ACL and DPAPI blob
+depends on them. What specialize would do for a new PC (computer name, time
+zone, keys, domain join) is already in the carried state. What's left is device
+installation and WinRE, which the first-boot stage does explicitly.
+
+**Risk.** Some Windows component may assume specialize has run. This is the
+biggest unknown in the boot path, and TR-003 tests it first. **Would change it:**
+TR-003 boots that loop back into OOBE or miss device setup. Fallback: let
+specialize run with an unattend.xml and transplant SAM/SECURITY afterwards, from
+the first-boot stage, which takes an extra reboot.
+
+## D-012 (2026-12-04): SYSTEM is a three-way merge; MountedDevices comes from the source
+
+**Decision.** SYSTEM starts from the x64 image. Machine identity (computer name,
+DNS host name and suffix, time zone) always comes from the source. Allowlisted
+settings (`ownership-rules.json` "system") come from the source when the user
+changed them. Everything else that the user or their apps added is decided by a
+three-way merge of source, x86 baseline and x64 target:
+- added by the user (not in the baseline): carried;
+- a Windows value the user changed and x64 ships with the same default: carried;
+- changed by both: x64 stands, reported as a conflict.
+
+This covers event-log sources, environment variables, firewall rules and shares.
+PATH-like lists are merged item by item (the target's items, then the source's
+extra items, rewritten). The value type is kept, so PATH stays REG_EXPAND_SZ.
+Third-party user-mode services are carried with rewritten paths, minus their
+volatile `Enum` subkey; drivers and svchost DLLs are reported, not carried.
+`MountedDevices` is taken from the source: x64 Windows boots on the same disks,
+so the source's letters are right, including C:.
+
+**Why.** Copying the x86 SYSTEM, or any unlisted part of it, carries x86
+hardware and driver state that can stop the machine booting. Settings the user
+never changed must take the x64 defaults, which can legitimately differ. Without
+a baseline there's no telling a user's change from an x86/x64 difference, so that
+mode keeps x64 values and lists them.
+
+**Would change it.** Oracle diffs (TR-002) or TR-003 boots that show something
+else in SYSTEM needs carrying.

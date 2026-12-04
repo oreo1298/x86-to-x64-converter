@@ -57,6 +57,8 @@ ITEM_REASONS: dict[str, tuple[str, str, list[str]]] = {
     "inproc.ime_tsf": ("wont_work", "32-bit IME / text service: not usable by 64-bit apps.", ["Vendor x64 version."]),
     "inproc.winsock_lsp": ("wont_work", "32-bit Winsock LSP/namespace provider: 64-bit processes need a 64-bit provider.", ["Vendor x64 version."]),
     "inproc.lsa_package": ("wont_work", "32-bit LSA authentication/notification package or password filter: lsass is 64-bit.", ["Vendor x64 version."]),
+    "inproc.appcert_dll": ("wont_work", "32-bit AppCertDlls entry: it is loaded into every process that creates processes, nearly all 64-bit on x64; not carried.", ["Vendor x64 version."]),
+    "native.boot_execute": ("wont_work", "32-bit native boot-time program (BootExecute, e.g. an antivirus boot scanner): x64 Windows can't run it; not carried.", ["Vendor x64 version."]),
     "inproc.appinit_dll": ("migrates_with_caveats", "32-bit AppInit_DLLs entry: on x64 it loads only into 32-bit processes (and not at all with Secure Boot on).", []),
     "inproc.winlogon_notify": ("wont_work", "32-bit Winlogon notification package: winlogon is 64-bit.", ["Vendor x64 version."]),
     "inproc.bho": ("migrates_with_caveats", "32-bit browser helper object: only loads in 32-bit Internet Explorer.", []),

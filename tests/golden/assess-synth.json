@@ -298,6 +298,37 @@
     "Vendor x64 version."
    ],
    "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Session Manager\\AppCertDlls"
+   ],
+   "id": "plugin:appcert_dll:acmecert",
+   "kind": "plugin",
+   "name": "AcmeCert",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\system32\\acmecert.dll",
+   "reason": "32-bit AppCertDlls entry: it is loaded into every process that creates processes, nearly all 64-bit on x64; not carried.",
+   "reason_code": "inproc.appcert_dll"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "detail": "autocheck acmeboot",
+   "evidence": [
+    "HKLM\\SYSTEM\\ControlSet001\\Control\\Session Manager\\BootExecute"
+   ],
+   "id": "plugin:boot_execute:acmeboot",
+   "kind": "plugin",
+   "name": "acmeboot",
+   "outcome": "wont_work",
+   "path": "C:\\Windows\\System32\\acmeboot.exe",
+   "reason": "32-bit native boot-time program (BootExecute, e.g. an antivirus boot scanner): x64 Windows can't run it; not carried.",
+   "reason_code": "native.boot_execute"
+  },
+  {
+   "alternatives": [
+    "Vendor x64 version."
+   ],
+   "evidence": [
     "HKLM\\SOFTWARE\\Classes\\CLSID\\{A1C0E000-0000-4000-8000-00000000AC03}",
     "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\Credential Providers\\{A1C0E000-0000-4000-8000-00000000AC03}"
    ],
@@ -810,7 +841,7 @@
    "environment": 2,
    "network": 1,
    "odbc": 1,
-   "plugin": 7,
+   "plugin": 9,
    "printer": 1,
    "program16": 2,
    "service": 2,
@@ -824,9 +855,9 @@
    "migrates": 10,
    "migrates_with_caveats": 6,
    "needs_action": 1,
-   "wont_work": 14
+   "wont_work": 16
   },
-  "wont_work": 14
+  "wont_work": 16
  },
  "target": null,
  "tool": {

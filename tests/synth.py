@@ -135,8 +135,10 @@ def system_spec(*, arch="x86", firmware=1, hiberboot=0, pending=False, storage_s
         "keys": {
             "ComputerName": _keys({"ComputerName": {"values": {"ComputerName": sz("X2X-GOLDEN")}}}),
             "Session Manager": {
-                "values": ({"PendingFileRenameOperations": msz("\\??\\C:\\x.tmp", "")} if pending else {}),
+                "values": {"BootExecute": msz("autocheck autochk *", "autocheck acmeboot"),
+                           **({"PendingFileRenameOperations": msz("\\??\\C:\\x.tmp", "")} if pending else {})},
                 "keys": {
+                    "AppCertDlls": {"values": {"AcmeCert": esz("%SystemRoot%\\system32\\acmecert.dll")}},
                     "Environment": {"values": {
                         "PROCESSOR_ARCHITECTURE": sz(arch), "OS": sz("Windows_NT"), "ComSpec": esz("%SystemRoot%\\system32\\cmd.exe"),
                         "Path": esz("%SystemRoot%\\system32;%SystemRoot%;%SystemRoot%\\System32\\Wbem;C:\\Tools\\bin"),

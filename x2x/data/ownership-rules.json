@@ -35,5 +35,26 @@
     {"path": "Microsoft\\Windows NT\\CurrentVersion\\Winlogon", "rule": "setting", "values": ["DefaultUserName", "DefaultDomainName", "AltDefaultUserName", "AltDefaultDomainName", "AutoAdminLogon", "DefaultPassword", "ForceAutoLogon", "AutoLogonCount", "LegalNoticeCaption", "LegalNoticeText", "DontDisplayLastUserName", "CachedLogonsCount"], "to": ["native"], "secret_values": ["DefaultPassword"], "why": "logon behaviour the owner configured"},
     {"path": "Microsoft\\Windows\\CurrentVersion\\Policies", "rule": "setting", "subtree": true, "to": ["native"], "why": "local policy (shared key)"},
     {"path": "Policies", "rule": "setting", "subtree": true, "to": ["native"], "why": "local policy (shared key)"}
+  ],
+  "note_system": "SYSTEM rules (DESIGN 6.3): paths are control-set-relative (applied to every control set of the target). rule=identity: the source's value is carried whenever it differs from the target (machine identity: always this machine's). rule=setting: carried when the user changed it (differs from the x86 baseline; without a baseline: differs from the target). 'values' absent = every value of the key; subtree=true = also every key below it. Anything not listed is the x64 image's, except services, event-log sources, environment, firewall rules, shares and MountedDevices, which have their own logic in x2x/plan/system.py.",
+  "system": [
+    {"path": "Control\\ComputerName\\ComputerName", "rule": "identity", "values": ["ComputerName"], "why": "NetBIOS name"},
+    {"path": "Services\\Tcpip\\Parameters", "rule": "identity", "values": ["Hostname", "NV Hostname", "Domain", "NV Domain", "SearchList", "UseDomainNameDevolution"], "why": "DNS host name and suffixes; must match ComputerName and the domain's machine account"},
+    {"path": "Control\\TimeZoneInformation", "rule": "identity", "why": "time zone"},
+    {"path": "Control\\Lsa", "rule": "setting", "values": ["LsaCfgFlags", "RunAsPPL", "LimitBlankPasswordUse", "NoLMHash", "LmCompatibilityLevel", "RestrictAnonymous", "RestrictAnonymousSAM", "EveryoneIncludesAnonymous", "ForceGuest", "DisableDomainCreds", "CrashOnAuditFail", "SCENoApplyLegacyAuditPolicy", "RestrictRemoteSAM", "DisableRestrictedAdmin"], "why": "local security policy; package lists (Authentication/Notification/Security Packages) are not settings: 32-bit LSA plug-ins can't load into 64-bit lsass, reported instead"},
+    {"path": "Control\\Lsa\\MSV1_0", "rule": "setting", "values": ["NtlmMinClientSec", "NtlmMinServerSec", "RestrictSendingNTLMTraffic", "RestrictReceivingNTLMTraffic", "AuditReceivingNTLMTraffic", "AllowNullSessionFallback"], "why": "NTLM policy"},
+    {"path": "Control\\Terminal Server", "rule": "setting", "values": ["fDenyTSConnections", "fSingleSessionPerUser"], "why": "Remote Desktop on/off"},
+    {"path": "Control\\Terminal Server\\WinStations\\RDP-Tcp", "rule": "setting", "values": ["PortNumber", "UserAuthentication", "SecurityLayer", "MinEncryptionLevel"], "why": "RDP port and NLA"},
+    {"path": "Control\\Remote Assistance", "rule": "setting", "values": ["fAllowToGetHelp", "fAllowFullControl"], "why": "Remote Assistance"},
+    {"path": "Control\\FileSystem", "rule": "setting", "values": ["LongPathsEnabled", "NtfsDisable8dot3NameCreation", "NtfsDisableLastAccessUpdate"], "why": "file-system behaviour"},
+    {"path": "Control\\CrashControl", "rule": "setting", "values": ["CrashDumpEnabled", "AutoReboot", "Overwrite", "DumpFile", "MinidumpDir", "LogEvent"], "why": "crash dump settings"},
+    {"path": "Control\\Session Manager\\Memory Management", "rule": "setting", "values": ["PagingFiles", "ClearPageFileAtShutdown"], "why": "page file configuration"},
+    {"path": "Services\\LanmanServer\\Parameters", "rule": "setting", "values": ["AutoShareServer", "AutoShareWks", "SMB1", "SMB2", "RequireSecuritySignature", "EnableSecuritySignature", "RestrictNullSessAccess", "srvcomment"], "why": "file-server settings (shares themselves: own logic)"},
+    {"path": "Services\\LanmanWorkstation\\Parameters", "rule": "setting", "values": ["AllowInsecureGuestAuth", "RequireSecuritySignature", "EnableSecuritySignature", "EnablePlainTextPassword"], "why": "SMB client settings"},
+    {"path": "Services\\W32Time\\Parameters", "rule": "setting", "values": ["NtpServer", "Type"], "why": "time source"},
+    {"path": "Services\\SharedAccess\\Parameters\\FirewallPolicy\\DomainProfile", "rule": "setting", "values": ["EnableFirewall", "DisableNotifications", "DefaultInboundAction", "DefaultOutboundAction", "DoNotAllowExceptions"], "why": "firewall profile"},
+    {"path": "Services\\SharedAccess\\Parameters\\FirewallPolicy\\StandardProfile", "rule": "setting", "values": ["EnableFirewall", "DisableNotifications", "DefaultInboundAction", "DefaultOutboundAction", "DoNotAllowExceptions"], "why": "firewall profile"},
+    {"path": "Services\\SharedAccess\\Parameters\\FirewallPolicy\\PublicProfile", "rule": "setting", "values": ["EnableFirewall", "DisableNotifications", "DefaultInboundAction", "DefaultOutboundAction", "DoNotAllowExceptions"], "why": "firewall profile"},
+    {"path": "Control\\SecurityProviders\\SCHANNEL", "rule": "setting", "subtree": true, "why": "TLS protocol/cipher hardening (IIS Crypto and similar write here)"}
   ]
 }

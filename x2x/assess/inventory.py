@@ -462,6 +462,27 @@ class Inventory:
                 self.add(Item(f"plugin:lsa_package:{p.lower()}", "plugin", p, "inproc.lsa_package", publisher=ff.company,
                               path=path or "", evidence=[f"HKLM\\SYSTEM\\{self.cs}\\Control\\Lsa\\{vn}"],
                               detail="" if ff.exists else "DLL not found"))
+        sm = self.ccs("Control\\Session Manager")
+        boot_exec = get(sm, "BootExecute") or []
+        for entry in ([boot_exec] if isinstance(boot_exec, str) else boot_exec):
+            words = entry.split()
+            if not words or [w.lower() for w in words[:2]] == ["autocheck", "autochk"]:
+                continue
+            prog = words[1] if words[0].lower() == "autocheck" and len(words) > 1 else words[0]
+            path = normalize(prog if prog.lower().endswith(".exe") else prog + ".exe", self.env, relative_to=sysroot + "\\System32")
+            ff = self.file(path)
+            self.add(Item(f"plugin:boot_execute:{prog.lower()}", "plugin", prog, "native.boot_execute", publisher=ff.company,
+                          path=path or "", evidence=[f"HKLM\\SYSTEM\\{self.cs}\\Control\\Session Manager\\BootExecute"],
+                          detail=entry))
+        acd = self.ccs("Control\\Session Manager\\AppCertDlls")
+        for v in (acd.values() if acd else []):
+            raw = as_python(v)
+            if not v.name or not isinstance(raw, str):
+                continue
+            path = normalize(raw, self.env, relative_to=sysroot + "\\System32")
+            ff = self.file(path)
+            self.add(Item(f"plugin:appcert_dll:{v.name.lower()}", "plugin", v.name, "inproc.appcert_dll", publisher=ff.company,
+                          path=path or "", evidence=[f"HKLM\\SYSTEM\\{self.cs}\\Control\\Session Manager\\AppCertDlls"]))
         for cat, field_ in (("Protocol_Catalog9", "PackedCatalogItem"), ("NameSpace_Catalog5", "LibraryPath")):
             root = self.ccs(f"Services\\WinSock2\\Parameters\\{cat}\\Catalog_Entries")
             for e in (root.subkeys() if root else []):

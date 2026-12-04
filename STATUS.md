@@ -55,7 +55,8 @@ assessment is usable on test VMs once TR-005 confirms it on real 32-bit Windows.
   embeddable Python on WOW64) blocks the x64 runner with the right reasons.
 - CPUID from 32-bit and 64-bit Python.
 - Collector smoke test; all `.ps1` parse under PowerShell 5.1.
-- Corpus install + test as a 32-bit installer on x64: _result of the current run → next turn._
+- Corpus install + test as a 32-bit installer on x64: 15/15 install steps and 15/15 checks pass
+  (COM object created, service started/stopped, task ran, 8.3 path resolves, ODBC, printer).
 
 ## Untested (marked in code)
 

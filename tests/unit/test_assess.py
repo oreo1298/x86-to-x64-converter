@@ -72,6 +72,8 @@ def test_inventory_items(tmp_path):
         "plugin:print_monitor:acme port monitor": "inproc.print_monitor",
         "plugin:print_driver:acme laserjet 9000": "inproc.print_driver",
         "plugin:lsa_package:acmepwf": "inproc.lsa_package",
+        "plugin:boot_execute:acmeboot": "native.boot_execute",
+        "plugin:appcert_dll:acmecert": "inproc.appcert_dll",
         "plugin:winsock_lsp:acmelsp.dll": "inproc.winsock_lsp",
         "printer:acme laserjet 9000": "printer.queue",
         "app:" + synth.MSI_OK.lower(): "app.msi",
