@@ -90,7 +90,8 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
   reader on every key the build touched (58 + 25, 0 mismatches). This run found a quadratic
   slowdown on keys with many values (fixed: `tests/unit/test_build_scale.py`).
 - WinPE volume backend on real NTFS: 8.3 names set after a rename, taken names refused,
-  read-only files and junctions removed (the junction's target untouched).
+  read-only files and junctions removed (the junction's target untouched). Unlike ntfs-3g
+  (D-005), a rename on Windows NTFS keeps the entry's 8.3 name; the executor sets it either way.
 
 ## Untested (marked in code)
 
