@@ -12,6 +12,7 @@ on:
       - 'x2x/assess/cpu.py'
       - 'tests/windows/**'
       - 'tools/package/**'
+      - 'tools/corpus/**'
       - '.github/workflows/windows.yml'
 jobs:
   windows:
@@ -68,6 +69,19 @@ jobs:
           & "${{ runner.temp }}/pt/x2x/x2x.cmd" assess --live --no-16bit-scan --quiet --json "${{ runner.temp }}/live/portable-x86.json"
           if ($LASTEXITCODE -ne 2) { throw "expected exit 2 (blocked), got $LASTEXITCODE" }
           python tests/windows/check_live.py "${{ runner.temp }}/live/portable-x86.json"
+      - name: Corpus install + test on the runner (x64 Windows, i.e. what the oracle VM does)
+        if: always()
+        shell: powershell
+        run: |
+          $skip = @()
+          if (-not (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue)) { $skip += 'printer' }
+          $common = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
+          $ia = $common + @('tools\corpus\Install-X2XCorpus.ps1', '-IAcknowledgeThisIsATestVM', '-OutFile', "$env:RUNNER_TEMP\corpus\install.json")
+          $ta = $common + @('tools\corpus\Test-X2XCorpus.ps1', '-OutFile', "$env:RUNNER_TEMP\corpus\test.json")
+          if ($skip) { $ia += @('-Skip', ($skip -join ',')); $ta += @('-Skip', ($skip -join ',')) }
+          powershell @ia; $ri = $LASTEXITCODE
+          powershell @ta; $rt = $LASTEXITCODE
+          if ($ri -or $rt) { throw "corpus: install failed $ri step(s), test failed $rt check(s)" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -78,4 +92,5 @@ jobs:
             ${{ runner.temp }}/fx/ci-smoke/inventory/
             ${{ runner.temp }}/hivediag/
             ${{ runner.temp }}/live/
+            ${{ runner.temp }}/corpus/
           retention-days: 7
