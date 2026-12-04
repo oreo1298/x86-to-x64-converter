@@ -55,6 +55,7 @@ function Invoke-X2XAs32Bit {
     param([string]$ScriptPath, [string[]]$Arguments)
     if (-not [Environment]::Is64BitProcess) { return $false }
     $ps32 = Join-Path $env:windir 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
-    & $ps32 -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @Arguments
+    # Out-Host: otherwise the child's output becomes this function's return value and is lost
+    & $ps32 -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @Arguments | Out-Host
     return $true
 }
