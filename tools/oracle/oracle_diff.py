@@ -29,23 +29,21 @@ Exit code: the number of corpus differences (0 = x2x matches the oracle), capped
 from __future__ import annotations
 
 import argparse
-import gzip
-import io
 import json
 import os
 import sys
-import zipfile
 from pathlib import Path
 from typing import Iterable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from x2x.core.paths import WinEnv  # noqa: E402
-from x2x.core.rewrite import ChainNames, DictNames, PathRewriter, relocated_names  # noqa: E402
+from x2x.core.rewrite import ChainNames, PathRewriter, relocated_names  # noqa: E402
 from x2x.hive.diff import Change, diff_trees, show  # noqa: E402
 from x2x.hive.regf import Hive, name_key  # noqa: E402
 from x2x.plan.software import SoftwareBuild  # noqa: E402
 from x2x.plan.system import SystemBuild  # noqa: E402
+from x2x.plan.inputs import Fixture  # noqa: E402
 from x2x.plan.userhive import UserHiveBuild  # noqa: E402
 
 DEFAULT_RELOCS = {
@@ -55,78 +53,6 @@ DEFAULT_RELOCS = {
 }
 DEFAULT_MARKERS = ("x2x corpus", "x2xcorpus", "x2xcor~", "{a1c0e000-0000-4000-8000-00000000c001}", ".x2xc")
 HIVES = ("software", "system", "ntuser", "usrclass")
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-class Fixture:
-    """A collector fixture: an extracted directory, a .zip, or split .zip.001/.002/..."""
-
-    def __init__(self, path: str):
-        self.path = Path(path)
-        self._zip: Optional[zipfile.ZipFile] = None
-        self._members: dict[str, str] = {}
-        if self.path.is_dir():
-            return
-        if self.path.name.endswith(".001"):
-            stem = self.path.name[:-4]
-            parts = sorted(self.path.parent.glob(stem + ".[0-9][0-9][0-9]"))
-            data = b"".join(p.read_bytes() for p in parts)
-            self._zip = zipfile.ZipFile(io.BytesIO(data))
-        else:
-            self._zip = zipfile.ZipFile(self.path)
-        self._members = {n.replace("\\", "/").lower(): n for n in self._zip.namelist()}
-
-    def names(self) -> list[str]:
-        if self._zip is None:
-            return [p.relative_to(self.path).as_posix() for p in self.path.rglob("*") if p.is_file()]
-        return [n.replace("\\", "/") for n in self._zip.namelist()]
-
-    def read(self, rel: str) -> Optional[bytes]:
-        if self._zip is None:
-            p = self.path / rel
-            return p.read_bytes() if p.is_file() else None
-        n = self._members.get(rel.lower())
-        return self._zip.read(n) if n is not None else None
-
-    def hive(self, rel: str) -> Optional[Hive]:
-        data = self.read(rel)
-        return Hive(data, path=f"{self.path}:{rel}") if data is not None else None
-
-    def user_hive(self, classes: bool) -> Optional[Hive]:
-        """The first local user's hive (x2xadmin, the lowest RID >= 1000) from 'reg save' output."""
-        best = None
-        for n in self.names():
-            low = n.lower()
-            if not low.startswith("hives/saved/hku_s-1-5-21-"):
-                continue
-            sid = n.split("/")[-1][4:]
-            is_classes = sid.lower().endswith("_classes")
-            if is_classes != classes:
-                continue
-            rid = int(sid.removesuffix("_Classes").removesuffix("_classes").rsplit("-", 1)[1])
-            if rid >= 1000 and (best is None or rid < best[0]):
-                best = (rid, n)
-        return self.hive(best[1]) if best else None
-
-    def names_oracle(self, drive: str = "C:") -> Optional[DictNames]:
-        raw = self.read("manifest.jsonl.gz")
-        if raw is None:
-            return None
-        tree: dict[str, dict[str, Optional[str]]] = {}
-        for line in gzip.decompress(raw).decode("utf-8").splitlines():
-            if not line.strip():
-                continue
-            r = json.loads(line)
-            p = r.get("p", "")
-            if "t" not in r or p in ("", "\\"):
-                continue
-            p = p.strip("\\")
-            parent, _, leaf = p.rpartition("\\")
-            tree.setdefault(drive + ("\\" + parent if parent else ""), {})[leaf] = r.get("sn")
-        return DictNames(tree)
 
 
 # ---------------------------------------------------------------------------

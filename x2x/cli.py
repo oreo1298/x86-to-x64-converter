@@ -69,6 +69,72 @@ def cmd_assess(a: argparse.Namespace) -> int:
     return EXIT_BLOCKED if doc["verdict"] == "blocked" else EXIT_OK
 
 
+def cmd_plan(a: argparse.Namespace) -> int:
+    """Assess, then decide every operation; write plan.json (+ the built hives). Never writes to the source."""
+    from x2x.assess.run import assess
+    from x2x.core.srcview import SourceView
+    from x2x.core.wimtool import WimError
+    from x2x.plan.inputs import load_baseline, load_image
+    from x2x.plan.plan import PlanInputs, PlanRefused, make_plan, render_dry_run
+    if not os.path.isdir(a.root):
+        print(f"x2x plan: {a.root} is not a directory", file=sys.stderr)
+        return EXIT_ERROR
+    view = SourceView(a.root)
+    sysp = SourceView(a.system_partition) if a.system_partition else None
+    if a.index is None:
+        from x2x.assess.collect import HiveSet
+        from x2x.hive.values import get
+        from x2x.plan.inputs import pick_index
+        sw = HiveSet(view).open("Windows\\System32\\config\\SOFTWARE")
+        edition = get(sw.key("Microsoft\\Windows NT\\CurrentVersion"), "EditionID") if sw is not None else None
+        try:
+            a.index = pick_index(a.image, edition or "")
+        except (OSError, ValueError) as e:
+            print(f"x2x plan: {e}", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"x2x plan: using image index {a.index} ({edition})", file=sys.stderr)
+    doc = assess(view, device_path=a.device, system_partition=sysp, image_path=a.image, image_index=a.index,
+                 drivers_supplied=a.driver or [], scan_16bit=False)
+    if doc["verdict"] == "blocked":
+        print("x2x plan: refused, the assessment is BLOCKED:", file=sys.stderr)
+        for c in doc["checks"]:
+            if c["status"] == "fail":
+                print(f"  - {c['id']}: {c['message']}", file=sys.stderr)
+        return EXIT_BLOCKED
+    try:
+        listing, isw, isy = load_image(a.image, a.index)
+        bl = load_baseline(a.baseline) if a.baseline else (None, None, None)
+    except (WimError, OSError) as e:
+        print(f"x2x plan: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    tgt = doc.get("target") or {}
+    image = {"path": os.path.abspath(a.image), "index": a.index, "name": tgt.get("name"),
+             "edition": tgt.get("edition"), "build": tgt.get("build"), "arch": tgt.get("arch")}
+    try:
+        plan = make_plan(PlanInputs(view, doc, image, listing, isw, isy, bl[0], bl[1], bl[2]))
+    except PlanRefused as e:
+        print("x2x plan: refused:", file=sys.stderr)
+        for r in e.reasons:
+            print(f"  - {r}", file=sys.stderr)
+        return EXIT_BLOCKED
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        with open(os.path.join(a.out, "plan.json"), "wb") as f:
+            f.write(plan.canonical())
+        _write(os.path.join(a.out, "plan.sha256"), f"{plan.sha256()}  plan.json\n")
+        _write(os.path.join(a.out, "assessment.json"), json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+        if a.keep_hives:
+            os.makedirs(os.path.join(a.out, "hives"), exist_ok=True)
+        for name, data in (plan.hives.items() if a.keep_hives else ()):
+            with open(os.path.join(a.out, "hives", name.replace(":", "_") + ".hiv"), "wb") as f:
+                f.write(data)
+    if a.dry_run or not a.quiet:
+        sys.stdout.write(render_dry_run(plan) if a.dry_run else
+                         f"plan: {plan.doc['summary']['ops']} operations, sha256 {plan.sha256()}"
+                         + (f" -> {a.out}" if a.out else " (not written: give --out DIR)") + "\n")
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="x2x", description=__doc__.splitlines()[0])
     p.add_argument("--version", action="version", version=f"x2x {__version__}")
@@ -89,7 +155,22 @@ def build_parser() -> argparse.ArgumentParser:
     sa.add_argument("--timestamp", action="store_true", help="record the generation time (off by default: reproducible output)")
     sa.add_argument("--quiet", action="store_true", help="don't print the text report")
     sa.set_defaults(func=cmd_assess)
-    for name in ("plan", "convert", "verify", "finalize", "rollback"):
+    sp = sub.add_parser("plan", help="read-only: decide every operation of the conversion and write plan.json",
+                        description="Assess, then plan the conversion against a target x64 image. Writes nothing to the "
+                                    "source. Exit code 0 = planned, 2 = refused (blocked), 1 = error.")
+    sp.add_argument("--root", required=True, help="mounted Windows volume (ntfs-3g mount point, WinPE drive letter)")
+    sp.add_argument("--image", required=True, help="target x64 install.wim/esd")
+    sp.add_argument("--index", type=int, help="image index (default: the amd64 image of the source's edition)")
+    sp.add_argument("--device", help="raw disk or disk image holding the volume")
+    sp.add_argument("--system-partition", help="mounted 'System Reserved' partition")
+    sp.add_argument("--baseline", help="x86 baseline: collector fixture of a clean install of the same build/edition")
+    sp.add_argument("--driver", action="append", help="x64 driver (.inf) for the boot storage controller; repeatable")
+    sp.add_argument("--out", help="write plan.json, plan.sha256 and assessment.json here")
+    sp.add_argument("--keep-hives", action="store_true", help="also write the built hives to <out>/hives (for inspection)")
+    sp.add_argument("--dry-run", action="store_true", help="print every operation, phase by phase")
+    sp.add_argument("--quiet", action="store_true", help="print nothing on success")
+    sp.set_defaults(func=cmd_plan)
+    for name in ("convert", "verify", "finalize", "rollback"):
         sp = sub.add_parser(name)
         sp.set_defaults(func=_not_yet(name))
     return p

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy collector output (C:\x2x-fixtures\*.zip*, *.sha256) and reports (*.json, *.html) out
+# Copy collector output (C:\x2x-fixtures\*.zip*, *.sha256) and reports (*.json, *.html, *.txt) out
 # of a STOPPED test VM's disk, read-only, verify checksums, and optionally commit them:
 # fixtures to the repo's 'fixtures' branch, reports to 'test-results' (under <dest name>/).
 #
@@ -54,7 +54,7 @@ for part in "${base}${sep}"*; do
     mkdir -p "$dest"
     shopt -s nullglob
     files=("$mnt"/x2x-fixtures/*.zip "$mnt"/x2x-fixtures/*.zip.[0-9][0-9][0-9] "$mnt"/x2x-fixtures/*.sha256 \
-           "$mnt"/x2x-fixtures/*.json "$mnt"/x2x-fixtures/*.html)
+           "$mnt"/x2x-fixtures/*.json "$mnt"/x2x-fixtures/*.html "$mnt"/x2x-fixtures/*.txt)
     [[ ${#files[@]} -gt 0 ]] || { echo "x2x-fixtures exists but has no output (did the collector finish?)" >&2; exit 1; }
     cp -v "${files[@]}" "$dest/"
     found="$part"
@@ -104,13 +104,15 @@ if [[ -n "$repo" ]]; then
   args=()
   for s in "$dest"/*.sha256; do
     label="$(basename "$s" .sha256)"
-    args+=("fixtures/$label" "$dest/$label".zip* "$s" --)
+    zips=("$dest/$label".zip*)
+    [[ ${#zips[@]} -gt 0 ]] || continue          # e.g. plan.sha256: a report, not a fixture
+    args+=("fixtures/$label" "${zips[@]}" "$s" --)
   done
   if [[ ${#args[@]} -gt 0 ]]; then
     commit_to_branch fixtures "fixtures: $(basename "$dest")" "${args[@]}"
   fi
   # reports and corpus results (JSON/HTML from x2x or the corpus scripts) go to test-results/<dest name>
-  reports=("$dest"/*.json "$dest"/*.html)
+  reports=("$dest"/*.json "$dest"/*.html "$dest"/*.txt "$dest"/plan.sha256)
   if [[ ${#reports[@]} -gt 0 ]]; then
     commit_to_branch test-results "results: $(basename "$dest")" "$(basename "$dest")" "${reports[@]}"
   fi

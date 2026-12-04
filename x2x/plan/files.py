@@ -154,6 +154,21 @@ class ViewListing(_Base):
         return self.view.short_name(rel)
 
 
+class ListingNames:
+    """NameOracle (x2x/core/rewrite.py) over a Listing: long and 8.3 names of a directory, by absolute path."""
+
+    def __init__(self, listing: Listing, drive: str = "C:"):
+        self.listing = listing
+        self.drive = drive.upper()
+
+    def entries(self, dir_abs: str):
+        d = dir_abs.replace("/", "\\").rstrip("\\")
+        if d[:2].upper() != self.drive:
+            return None
+        kids = self.listing.children(d[2:].strip("\\"))
+        return None if kids is None else [(e.name, e.short) for e in kids.values()]
+
+
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
