@@ -39,11 +39,11 @@ jobs:
           python-version: '3.12'
       - name: Hive writer diagnostics (informational)
         continue-on-error: true
-        run: python tests/windows/hive_diag.py "${{ runner.temp }}/hivediag"
-      - name: Python tests that need real Windows APIs
         run: |
           python -m pip install -q pytest
-          python -m pytest -q -ra
+          python tests/windows/hive_diag.py "${{ runner.temp }}/hivediag"
+      - name: Python tests that need real Windows APIs
+        run: python -m pytest -q -ra
       - uses: actions/upload-artifact@v4
         if: always()
         with:

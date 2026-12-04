@@ -16,6 +16,7 @@ import struct
 import sys
 import time
 import traceback
+import types
 from ctypes import wintypes
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -25,8 +26,13 @@ from x2x.hive.regf import Hive, REG_BINARY, REG_DWORD, REG_SZ, write_hive  # noq
 from x2x.hive.secdesc import DEFAULT_KEY_SD  # noqa: E402
 from x2x.hive.tree import from_dict, to_dict  # noqa: E402
 
-adv = ctypes.WinDLL("advapi32", use_last_error=True)
 HKEY = ctypes.c_void_p
+if sys.platform != "win32":  # dry run elsewhere: build every variant, load nothing
+    adv = types.SimpleNamespace(RegLoadAppKeyW=types.SimpleNamespace(), RegCreateKeyExW=types.SimpleNamespace(),
+                                RegSetValueExW=types.SimpleNamespace(), RegFlushKey=types.SimpleNamespace(),
+                                RegCloseKey=types.SimpleNamespace())
+else:
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
 adv.RegLoadAppKeyW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(HKEY), wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
 adv.RegCreateKeyExW.argtypes = [HKEY, wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD,
                                 ctypes.c_void_p, ctypes.POINTER(HKEY), ctypes.POINTER(wintypes.DWORD)]
@@ -38,6 +44,8 @@ TS = 0x01DB0000_00000000
 
 
 def try_load(path: str) -> dict:
+    if sys.platform != "win32":
+        return {"rc": None, "msg": "dry run"}
     hk = HKEY()
     rc = adv.RegLoadAppKeyW(path, ctypes.byref(hk), KEY_ALL_ACCESS, 0, 0)
     if rc == 0:
@@ -61,6 +69,8 @@ def win_hive(out: str, name: str, build) -> str:
     work = os.path.join(out, "_work_" + name)
     os.makedirs(work, exist_ok=True)
     p = os.path.join(work, name + ".hiv")
+    if sys.platform != "win32":
+        raise OSError("not Windows")
     hk = HKEY()
     rc = adv.RegLoadAppKeyW(p, ctypes.byref(hk), KEY_ALL_ACCESS, 0, 0)
     if rc:
@@ -145,9 +155,22 @@ def main(out: str) -> int:
     add("ours_unicode", lambda: ours({**sd, "keys": {"Ünïcødé": {}, "日本語": {}}}))
     add("ours_minor3_empty", lambda: ours(dict(sd), minor=3))
     try:
-        from tests.unit.test_regf import build
+        from tests.hivesample import SD2, build, sample_spec
         add("ours_full", lambda: build())
         add("ours_full_minor3", lambda: build(minor=3))
+        full = sample_spec()
+        # Bisection: drop each top-level child, keep each alone, each value of "Values" alone.
+        for child in sorted(full["keys"]):
+            tag = child.encode("ascii", "replace").decode().replace("?", "_").replace(" ", "_")
+            add(f"bis_without_{tag}", lambda c=child: ours({**full, "keys": {k: v for k, v in full["keys"].items() if k != c}}))
+            add(f"bis_only_{tag}", lambda c=child: ours({"sd": full["sd"], "keys": {c: full["keys"][c]}}))
+        for vn, vv in sorted(full["keys"]["Values"]["values"].items()):
+            add(f"bis_value_{vn or 'default'}", lambda vn=vn, vv=vv: ours({**sd, "keys": {"V": {"values": {vn: vv}}}}))
+        add("bis_two_sds", lambda: ours({**sd, "keys": {"A": {"sd": SD2}}}))
+        add("bis_sd2_root", lambda: ours({"sd": SD2}))
+        add("bis_default_value", lambda: ours({**sd, "values": {"": (REG_SZ, "x\0".encode("utf-16-le"))}}))
+        add("bis_file_name", lambda: write_hive(from_dict("ROOT", dict(sd), timestamp=TS), minor=5, timestamp=TS,
+                                                 file_name="\\SystemRoot\\System32\\Config\\TEST"))
     except Exception:  # noqa: BLE001
         results["ours_full"] = {"build_error": traceback.format_exc()}
 
@@ -203,7 +226,7 @@ def main(out: str) -> int:
         json.dump(results, f, indent=1, sort_keys=True, default=str)
     for k in sorted(results):
         if not k.startswith("_"):
-            v = results[k]
+            v = results[k] if isinstance(results[k], dict) else {"msg": str(results[k]).strip().splitlines()[-1]}
             print(f"{k:32s} {v.get('rc', '-')!s:6s} {v.get('msg', '')} {('BUILD ERROR' if 'build_error' in v else '')}")
     return 0
 

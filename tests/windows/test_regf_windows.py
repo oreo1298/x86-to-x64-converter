@@ -86,7 +86,7 @@ def ours(data):
 
 
 def test_windows_loads_our_hive(tmp_path):
-    from tests.unit.test_regf import build
+    from tests.hivesample import build
     data = build()
     p = tmp_path / "ours.hiv"
     p.write_bytes(data)
@@ -104,7 +104,7 @@ def test_windows_loads_our_hive(tmp_path):
 
 
 def test_windows_loads_our_rewritten_minor3_hive(tmp_path):
-    from tests.unit.test_regf import build
+    from tests.hivesample import build
     data = build(minor=3)
     p = tmp_path / "ours3.hiv"
     p.write_bytes(data)
