@@ -118,7 +118,7 @@ def load_baseline(path: str) -> tuple[PathListing, Hive, Hive]:
 def pick_index(wim: str, edition: str) -> int:
     """The amd64 image in `wim` whose edition matches the source's EditionID (ISOs order editions differently)."""
     info = read_wim(wim)
-    hits = [im.index for im in info.images if im.arch == "amd64" and (im.edition or "").lower() == edition.lower()]
+    hits = info.for_edition(edition)
     if len(hits) != 1:
         have = ", ".join(f"{im.index}={im.edition or '?'}/{im.arch or '?'}" for im in info.images)
         raise ValueError(f"{wim}: {'no' if not hits else 'more than one'} amd64 image with edition {edition!r} "

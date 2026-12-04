@@ -69,8 +69,8 @@ needs Windows offline, so the Linux path is planned as a full peer of WinPE.
 | Step | Writes | Output |
 |---|---|---|
 | assess | nothing | `assessment.json` (schema `x2x.assessment/1`), `assessment.txt`/`.html` |
-| plan | nothing | `plan.json`: ordered ops, each with `id`, `kind`, args, `undo`, `reason`; plus `plan.sha256` |
-| dry-run | nothing | executes the plan against a recording backend: same checks, prints every op |
+| plan | nothing | `plan.json` (schema `x2x.plan/1`): ordered ops, each with `id`, `phase`, `kind`, args, `undo`; built hives' SHA-256; `plan.sha256` (§3.1) |
+| dry-run | nothing | `x2x plan --dry-run`: prints every op of the plan, grouped by phase (M3); the M4 executor's recording backend replays it with the executor's own checks |
 | convert | target volume (only with `--execute --backup-verified ...`) | `\$X2X\state\journal.jsonl` (append + fsync per op), copies of plan/assessment |
 | first-boot | new Windows | `\$X2X\state\firstboot\*.json`, logs, screenshots |
 | verify | nothing | `verify.json` (automatic at end of first boot; re-runnable) |
@@ -88,9 +88,44 @@ C:\$X2X\
     firstboot\        first-boot payload (scripts, captured network config, printer list, ...)
   preserved\          the original top-level entries, moved here by rename:
     Windows\  Program Files\  ProgramData\  Users\ (minus profiles moved back)  PerfLogs\ ...
+  image-set-aside\    the image's own copies of what the source's replace (§7.1), and the
+                      image's config hives + State.ini, so nothing the image laid down is lost either
 ```
 
 Why `\$X2X` not `Windows.old`: D-006.
+
+### 3.1 The plan (M3, `x2x/plan/plan.py`)
+
+`x2x plan --root D:\ --image E:\sources\install.wim [--index N] [--baseline F] [--out DIR] [--dry-run]`
+reads the source volume, the image (listing via `wimlib-imagex dir --detailed`, plus its
+SOFTWARE/SYSTEM extracted to a temp dir) and, optionally, an x86 baseline fixture of the
+same build. It refuses if the assessment is blocked. Then, in order:
+
+1. **Files** (`x2x/plan/files.py`, §7.1): which top-level entries move aside, which image
+   entries are set aside, every carry (from `$X2X\preserved\…` to its x64 path, rename or
+   copy), what stays in `preserved`, and conflicts. The carries give the relocation table.
+2. **Rewriter**: `PathRewriter` from the relocation table; name oracles from the source
+   volume (real 8.3 names) chained with the image listing + the relocated names (D-008).
+3. **Hives**, built now, not at convert time: SOFTWARE (D-009) and SYSTEM (D-012, with the
+   D-011 launcher armed) on top of the image's hives, each user's NTUSER.DAT/UsrClass.dat
+   rewritten in place. Each is serialized and its SHA-256 + size go into the plan. SAM and
+   SECURITY are copied byte-identical (§6.6). `convert` rebuilds the hives from the same
+   inputs and refuses on any hash difference (D-013).
+4. **Ops**, in fixed phases: `prepare` (state dirs, write plan, back up boot files) →
+   `move_aside` (renames into `preserved`; pagefile/hiberfil/swapfile deleted, Windows
+   re-creates them) → `apply_image` → `set_aside` → `carry` → `dos_names` (8.3 names of
+   renamed entries restored) → `hives` (image hives + logs set aside, ours written; the
+   user's originals renamed `*.x2x-x86`) → `boot` (`bootmgr` from `Windows\Boot\PCAT`, BCD
+   check; untested) → `firstboot` (payload, `State.ini` = `IMAGE_STATE_COMPLETE`) →
+   `seal`. Every op has `id` (`00001`…), `phase`, `kind`, its args and an `undo` record;
+   rollback replays the undo records in reverse.
+
+The document is canonical JSON (sorted keys, stable op order), so two plans of the same
+machine diff cleanly and `plan.sha256` covers it. It also carries the source identity, the
+image (path/index/edition/build), the file plan summary, each hive build's report
+(carried, rewritten, not carried with reason codes, conflicts, first-boot actions),
+first-boot actions and warnings. `--keep-hives` writes the built hives next to it for
+inspection (`regedit` Load Hive, or hivexsh).
 
 ## 4. Safety model
 
@@ -329,7 +364,25 @@ adapter with the same MAC via `New-NetIPAddress`/`Set-DnsClientServerAddress`.
 
 ## 7. Files
 
-### 7.1 Relocation rules [design, M3]
+### 7.1 Relocation rules [implemented, M3: `x2x/data/file-rules.json`, `x2x/plan/files.py`]
+
+The table below is the intent; `file-rules.json` is the authority (112 rules: 3
+relocate, 6 merge, 13 replace, 90 never). Paths are volume-relative and the longest
+match wins. Top-level entries the image also has are moved aside to `$X2X\preserved`
+first; the rest of the root (data folders, `$Recycle.Bin`, ...) is never touched.
+
+- **relocate**: walk the folder; entries that aren't Windows' go to `to` + the rest of
+  the path (`Program Files\X` → `Program Files (x86)\X`, `System32\x.dll` → `SysWOW64\x.dll`).
+- **merge**: the same with the path unchanged (`ProgramData`, `Users\<profile>`, `Windows\Fonts`, ...).
+- **replace**: the source's entry wins and the image's is set aside to
+  `$X2X\image-set-aside` (DPAPI `Protect`, `Credentials`, `Vault`, `Crypto` key stores,
+  `drivers\etc\hosts`, `GroupPolicy`, `Users\Public`, ...).
+- **never**: stays in `preserved`, listed in the plan, deleted only by `finalize`
+  (`WinSxS`, `DriverStore`, `servicing`, `config`, `spool\drivers`, Defender, logs, ...).
+  A `never` folder can hold a nested rule (e.g. `System32\drivers\etc\hosts` under
+  `System32\drivers`), which still applies.
+- **how**: `rename` is a same-volume move out of `preserved` (instant, nothing duplicated);
+  `copy` keeps `preserved\Windows` byte-identical (anything carried out of `Windows\`).
 
 | Source (x86) | Target (x64) | How |
 |---|---|---|
@@ -347,12 +400,19 @@ adapter with the same MAC via `New-NetIPAddress`/`Set-DnsClientServerAddress`.
 | pagefile.sys, hiberfil.sys, swapfile.sys | deleted | re-created by Windows |
 | `WinSxS`, `servicing`, `SoftwareDistribution`, Defender, CBS logs | x64's | not carried |
 
-"Third-party" for files = not in the baseline manifest of the same build
-(path + hash), and for System32 also not a Microsoft-signed/`CompanyName`
-Microsoft file that the x64 image also has. Unknown Microsoft redistributables
-in System32 (e.g. `msvcr100.dll`, `mfc42.dll` variants, `MSCOMCTL.OCX`) are
-third-party for our purposes: they go to SysWOW64 unless the x64 image already
-has a same-or-newer version there.
+"Windows'" for files (as implemented) = present in the x86 baseline listing of the
+same build at the source path, OR present in the x64 image at the destination, OR
+(for relocations) present in the image at the source path (a native x64
+`Program Files\Internet Explorer`). Everything else is third-party and carried.
+Without a baseline the image alone decides, so x86-only Windows files get carried
+as harmless extras (listed in the plan). Unknown Microsoft redistributables in
+System32 (`msvcr100.dll`, `mfc42.dll` variants, `MSCOMCTL.OCX`) are third-party:
+they go to SysWOW64 unless the image already has that name there, in which case
+the image's copy wins (counted under `windows_owned` in the plan; the source's copy
+stays in `preserved`). A file-vs-folder clash with the image is a `conflict`. Presence is by path only:
+no hash or version comparison yet, so a third-party *update* of a file the
+baseline also has (an app that replaced an inbox DLL) is not carried
+(LIMITATIONS.md). Versions are a planned refinement once oracle data shows it matters.
 
 ### 7.2 Exemptions from the file system redirector
 

@@ -147,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     sa.add_argument("--device", help="raw disk or disk image holding the volume (partitioning, BitLocker, dirty bit)")
     sa.add_argument("--system-partition", help="mounted 'System Reserved' partition (where the BCD lives)")
     sa.add_argument("--image", help="target install.wim/esd, to check edition/build/size now")
-    sa.add_argument("--index", type=int, help="image index in --image (default 1)")
+    sa.add_argument("--index", type=int, help="image index in --image (default: the amd64 image of the source's edition, else 1)")
     sa.add_argument("--driver", action="append", help="x64 driver (.inf) to supply for the boot storage controller; repeatable")
     sa.add_argument("--json", help="write the assessment JSON (schema x2x.assessment v1) here")
     sa.add_argument("--html", help="write the customer report (HTML) here")

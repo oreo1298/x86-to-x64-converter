@@ -213,3 +213,59 @@ mode keeps x64 values and lists them.
 
 **Would change it.** Oracle diffs (TR-002) or TR-003 boots that show something
 else in SYSTEM needs carrying.
+
+## D-013 (2026-12-04): Hives are built at plan time and pinned by SHA-256
+
+**Decision.** `x2x plan` builds every hive that will be written (SOFTWARE, SYSTEM, each
+user's NTUSER.DAT/UsrClass.dat) and records each one's SHA-256 and size in `plan.json`.
+`convert` rebuilds them from the same inputs and refuses if a hash differs. The built
+hives are only written to disk with `--keep-hives` (inspection) and, at convert time,
+into `$X2X\state\hives-built\` before they go into place.
+
+**Why.** The plan is what the owner reviews. If the hive contents were decided at convert
+time, the reviewed plan wouldn't say what actually gets written. Hashing makes "the
+machine or the image changed since planning" detectable instead of silent, and the builds
+are deterministic (fixed timestamps, sorted output), so the same inputs give the same
+bytes. It also moves every failure the builds can have (unreadable hive, unexpected
+structure) to plan time, before anything is touched.
+
+**Cost.** Planning takes longer: about 25 s per 57 MiB SOFTWARE in the container, and
+about 0.5 GiB RSS. That's acceptable in WinPE.
+
+**Would change it.** If plan-to-convert drift turns out to be common (the user keeps
+using the machine between planning and converting), `convert` could re-plan and show the
+diff instead of refusing.
+
+## D-014 (2026-12-04): File placement is rule-driven, and "Windows'" is decided by presence
+
+**Decision.** `x2x/data/file-rules.json` lists four rule kinds:
+- `relocate`: to the x64 location;
+- `merge`: same path;
+- `replace`: the source's entry wins, and the image's is set aside;
+- `never`: stays in `preserved`.
+
+Each carry is either `rename` (a same-volume move out of `$X2X\preserved`) or `copy`.
+Everything carried out of `Windows\` is a copy, so `preserved\Windows` stays a complete,
+untouched x86 Windows until `finalize`.
+
+An entry is Windows' (left in place) if any of these holds:
+- the x86 baseline has it at the source path;
+- the image has it at the destination;
+- for relocations, the image has it at the source path.
+
+Presence is by path, without hashes.
+
+**Why.** Rules in data are reviewable and testable, and they diff when they change; the
+planner applies them mechanically and lists every decision. Hash or version comparison
+would need hashes of a clean x86 install for every build/UBR, which we don't have. A
+path-only test fails safe: whatever is unclear stays in `preserved`, and nothing is
+deleted. Copying out of `Windows\` keeps rollback a set of renames, and keeps the old
+Windows bootable in principle.
+
+**Cost.** A third-party update to an inbox file (an app that replaced a System32 DLL with
+its own version) is not carried, and the app gets the x64 image's 32-bit copy. This is
+listed in LIMITATIONS.md.
+
+**Would change it.** TR-002/TR-003 corpus failures traced to such files. Then we'd add a
+version check against the image's copy, using the PE version resource that x2x already
+parses.

@@ -165,3 +165,20 @@ def test_pick_index_by_edition(setup, tmp_path):
     assert pick_index(str(w), "Professional") == 1 and pick_index(str(w), "core") == 2
     with pytest.raises(ValueError, match="no amd64 image with edition 'Education'"):
         pick_index(str(w), "Education")
+
+
+def test_assess_picks_the_source_edition_from_a_multi_edition_image(setup, tmp_path):
+    """Consumer ISOs put Home first: without --index, assess must check the Pro image, not index 1."""
+    vol, wim = setup
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "x").write_bytes(b"1")
+    w = str(tmp_path / "multi.wim")
+    subprocess.run(["wimlib-imagex", "capture", str(home), w, "Windows 10 Home", "--no-acls"], check=True, capture_output=True)
+    subprocess.run(["wimlib-imagex", "info", w, "1", "--image-property", "WINDOWS/ARCH=9",
+                    "--image-property", "WINDOWS/EDITIONID=Core"], check=True, capture_output=True)
+    subprocess.run(["wimlib-imagex", "export", wim, "1", w], check=True, capture_output=True)
+    doc = assess(SourceView(str(vol)), image_path=w, extra_facts=FREE, scan_16bit=False)
+    assert doc["target"]["index"] == 2 and doc["target"]["edition"] == "Professional"
+    assert "scope.edition_mismatch" not in {c["id"] for c in doc["checks"] if c["status"] == "fail"}
+    assert any("target image index 2" in n for n in doc["notes"])

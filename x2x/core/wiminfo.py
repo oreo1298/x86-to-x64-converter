@@ -39,6 +39,11 @@ class WimInfo:
     images: list[WimImage]
     esd: bool = False
 
+    def for_edition(self, edition: str) -> list[int]:
+        """Indexes of the amd64 images whose EDITIONID matches (ISOs order editions differently)."""
+        e = (edition or "").lower()
+        return [im.index for im in self.images if im.arch == "amd64" and (im.edition or "").lower() == e]
+
     def image(self, index: int) -> Optional[WimImage]:
         return next((i for i in self.images if i.index == index), None)
 

@@ -75,8 +75,10 @@ Only test VMs with the throwaway `x2xadmin` account. No customer data.
 
 **What:** (a) build the WinPE boot ISO with the ADK script; (b) run the
 assessment *live* inside the golden x86 VM (first run on a real 32-bit OS);
-(c) boot the same VM into the WinPE ISO and assess it *offline*. Both must
-agree that the VM is convertible.
+(c) boot the same VM into the WinPE ISO, assess it *offline* (both must agree
+that the VM is convertible) and make a conversion **plan** against the real
+Win10 x64 image, as a dry run. Nothing is written to the VM's Windows except the
+reports in `D:\x2x-fixtures`.
 
 **(a) On a Windows 10/11 x64 PC with the ADK (Deployment Tools) and the WinPE add-on**,
 elevated PowerShell in a checkout of the repo (~10–15 min):
@@ -105,23 +107,33 @@ robocopy D:\x2x C:\x2x-tools /e; Expand-Archive C:\x2x-tools\x2x-portable-x86.zi
 (Use the CD's letter if it isn't D:.) Expected: `VERDICT: OK` or
 `OK_WITH_WARNINGS`, `exit code 0`, then the VM shuts down fully.
 
-**(c) Boot 9101 from the WinPE ISO** (~3 min):
+**(c) Boot 9101 from the WinPE ISO, with the Win10 x64 ISO as a second CD** (~10 min):
 
 ```bash
-qm set 9101 --ide2 local:iso/x2x-winpe-amd64.iso,media=cdrom --boot 'order=ide2;sata0' && qm start 9101
+qm set 9101 --ide2 local:iso/x2x-winpe-amd64.iso,media=cdrom --ide3 local:iso/Win10_22H2_English_x64v1.iso,media=cdrom --boot 'order=ide2;sata0' && qm start 9101
 ```
 
 In the WinPE console (`echo list vol | diskpart` if the letters below don't match:
-`C:` = System Reserved, `D:` = Windows):
+`C:` = System Reserved, `D:` = Windows). The first line finds the x64 image on
+whichever CD letter it got (`install.esd` on Microsoft's download ISOs, `install.wim` on others):
 
 ```bat
-x2x assess --root D:\ --system-partition C:\ --json D:\x2x-fixtures\winpe.json --html D:\x2x-fixtures\winpe.html
+for %d in (D E F G H I J K) do @for %f in (wim esd) do @if exist %d:\sources\install.%f set IMG=%d:\sources\install.%f
+echo IMG=%IMG%
+x2x assess --root D:\ --system-partition C:\ --image %IMG% --json D:\x2x-fixtures\winpe.json --html D:\x2x-fixtures\winpe.html
+echo exit code %errorlevel%
+x2x plan --root D:\ --system-partition C:\ --image %IMG% --out D:\x2x-fixtures --dry-run > D:\x2x-fixtures\plan-dryrun.txt 2>&1
 echo exit code %errorlevel%
 wpeutil shutdown
 ```
 
-Expected: the same verdict as (b), `exit code 0`. Writing the report onto the
-test VM's own disk is fine here: it's a test VM.
+Expected: `IMG=` a path ending in `install.esd` or `install.wim`. Then the same
+verdict as (b) and `exit code 0`. Then, after 2–5 min with no console output
+(the output goes to the file), `exit code 0` again. The plan picks the image
+index matching the VM's edition by itself. Writing reports onto the test VM's own
+disk is fine here: it's a test VM. The plan run reads the Windows volume and
+writes only into `D:\x2x-fixtures` (`plan.json`, `plan.sha256`,
+`assessment.json`, `plan-dryrun.txt`).
 
 **(d) Collect and reset** (~2 min):
 
@@ -129,14 +141,21 @@ test VM's own disk is fine here: it's a test VM.
 qm set 9101 --boot order=sata0 --ide2 none,media=cdrom && /root/x86-to-x64-converter/tools/proxmox/x2x-pull-fixture.sh --vmid 9101 --dest /root/x2x-out/9101-tr005 --commit-repo /root/x86-to-x64-converter && qm rollback 9101 clean
 ```
 
-Expected: the four files copied and pushed under `9101-tr005/` on the
+Expected: the reports (`live-x86.*`, `winpe.*`, `plan.json`, `plan.sha256`,
+`assessment.json`, `plan-dryrun.txt`) copied and pushed under `9101-tr005/` on the
 `test-results` branch.
 
-**Time:** ~30 min total including the ADK build.
+**Time:** ~40 min total including the ADK build.
 
 **Send back:** nothing if the push worked. If (a) fails: the last ~30 lines of
 its output. If (b) or (c) print a different verdict or a traceback: a photo or
-copy of the console.
+copy of the console. If the plan's exit code isn't 0, `plan-dryrun.txt` is in the
+push (it holds the error).
+
+**What I do with it:** the plan from a real x86 install against the real x64
+image is the first check of the file rules and the D-011 hive changes at full
+scale: what gets moved aside, carried, left, and every hive op. I review it before
+writing the M4 executor's first real run (TR-003).
 
 ## TR-003 (planned): first conversion
 

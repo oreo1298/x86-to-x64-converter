@@ -118,6 +118,22 @@ qualifies (x2x doesn't do that).
   Windows component would only do at specialize and that x2x's first-boot stage
   doesn't redo is a gap; TR-003 is where it shows up.
 
+## Files (DESIGN §7.1, `x2x/data/file-rules.json`)
+
+- **Third-party updates to inbox files** (D-014): an entry is Windows' if the x86
+  baseline or the x64 image has the same path, without comparing hashes or versions.
+  An app that replaced a Windows file in System32 with its own build (e.g. a newer
+  `msvcr*.dll` with the same name) gets the x64 image's 32-bit copy from SysWOW64,
+  not its own. The original stays in `$X2X\preserved` until finalize.
+- **Without a baseline**, x86-only Windows files (in the x86 install but not in the
+  x64 image) are carried as third-party. They're harmless and listed in the plan.
+- **File/folder clashes** with the image (the source has a file where the image has
+  a folder, or the reverse) are not carried: they're listed as `conflicts` and stay in
+  `preserved`.
+- **Everything under `never` rules** (component store, driver store, servicing,
+  Defender, logs, spool drivers, the old config hives, ...) stays in
+  `$X2X\preserved` and is deleted only by `finalize`.
+
 ## Registry values left alone on purpose
 
 - **Binary values** that contain a path to a relocated file are never edited.

@@ -41,6 +41,14 @@ def assess(view: SourceView, *, device_path: Optional[str] = None, system_partit
     if image_path:
         try:
             wi = read_wim(image_path)
+            if image_index is None and len(wi.images) > 1:     # multi-edition ISO: match the source's edition
+                hits = wi.for_edition((facts.get("os") or {}).get("EditionID") or "")
+                if len(hits) == 1:
+                    image_index = hits[0]
+                    notes.append(f"target image index {image_index}: the amd64 image of the source's edition")
+                else:
+                    notes.append(f"{len(wi.images)} images in {image_path}, {len(hits)} amd64 of the source's edition: "
+                                 "checked index 1; give --index")
             target = wi.image(image_index or 1)
             if target is None:
                 notes.append(f"image index {image_index} not found in {image_path}")
