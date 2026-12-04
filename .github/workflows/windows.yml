@@ -53,6 +53,10 @@ jobs:
           python -m x2x assess --live --no-16bit-scan --json "${{ runner.temp }}/live/live.json" --html "${{ runner.temp }}/live/live.html"
           if ($LASTEXITCODE -ne 2) { throw "expected exit 2 (blocked), got $LASTEXITCODE" }
           python tests/windows/check_live.py "${{ runner.temp }}/live/live.json"
+      - name: Plan builds on the runner's real SOFTWARE/SYSTEM, loaded back by Windows
+        if: always()
+        timeout-minutes: 8
+        run: python tests/windows/plan_smoke.py "${{ runner.temp }}/plansmoke"
       - uses: actions/setup-python@v5
         if: always()
         with:
@@ -93,4 +97,5 @@ jobs:
             ${{ runner.temp }}/hivediag/
             ${{ runner.temp }}/live/
             ${{ runner.temp }}/corpus/
+            ${{ runner.temp }}/plansmoke/*.json
           retention-days: 7
