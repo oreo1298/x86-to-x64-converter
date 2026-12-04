@@ -1,4 +1,5 @@
-"""Live assessment on a running Windows (the source PC itself). # UNTESTED-ON-WINDOWS (x86)
+"""Live assessment on a running Windows (the source PC itself). Verified by Windows CI on x64
+(64-bit and 32-bit Python); # UNTESTED-ON-WINDOWS on a real 32-bit Windows 10 until TR-005.
 
 Hives in use can't be read directly, so they're copied with 'reg save' into a
 temp folder and the offline collector reads the copies; everything else is read

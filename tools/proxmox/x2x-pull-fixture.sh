@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Copy collector output (C:\x2x-fixtures\*.zip*, *.sha256) out of a STOPPED
-# test VM's disk, read-only, verify checksums, and optionally commit it to the
-# repo's 'fixtures' branch.
+# Copy collector output (C:\x2x-fixtures\*.zip*, *.sha256) and reports (*.json, *.html) out
+# of a STOPPED test VM's disk, read-only, verify checksums, and optionally commit them:
+# fixtures to the repo's 'fixtures' branch, reports to 'test-results' (under <dest name>/).
 #
 #   x2x-pull-fixture.sh --vmid 9101 --dest /root/x2x-fixtures [--commit-repo /root/x86-to-x64-converter]
 #
@@ -53,7 +53,8 @@ for part in "${base}${sep}"*; do
   if [[ -d "$mnt/x2x-fixtures" ]]; then
     mkdir -p "$dest"
     shopt -s nullglob
-    files=("$mnt"/x2x-fixtures/*.zip "$mnt"/x2x-fixtures/*.zip.[0-9][0-9][0-9] "$mnt"/x2x-fixtures/*.sha256)
+    files=("$mnt"/x2x-fixtures/*.zip "$mnt"/x2x-fixtures/*.zip.[0-9][0-9][0-9] "$mnt"/x2x-fixtures/*.sha256 \
+           "$mnt"/x2x-fixtures/*.json "$mnt"/x2x-fixtures/*.html)
     [[ ${#files[@]} -gt 0 ]] || { echo "x2x-fixtures exists but has no output (did the collector finish?)" >&2; exit 1; }
     cp -v "${files[@]}" "$dest/"
     found="$part"
@@ -63,27 +64,54 @@ for part in "${base}${sep}"*; do
 done
 [[ -n "$found" ]] || { echo "no NTFS partition with \\x2x-fixtures found" >&2; exit 1; }
 
-(cd "$dest" && for s in *.sha256; do sha256sum -c "$s"; done)
+(cd "$dest" && shopt -s nullglob && for s in *.sha256; do sha256sum -c "$s"; done)
 echo "fixtures copied to $dest"
 
-if [[ -n "$repo" ]]; then
-  # Commit in a throwaway worktree so the caller's checkout is never touched.
-  wt="$(mktemp -d)"; rmdir "$wt"
-  git -C "$repo" fetch origin fixtures 2>/dev/null || true
-  if git -C "$repo" rev-parse --verify -q origin/fixtures >/dev/null; then
-    git -C "$repo" worktree add -B fixtures "$wt" origin/fixtures
+# Commit files to a branch of the repo in a throwaway worktree (the caller's checkout is never touched).
+commit_to_branch() {  # branch, message, then groups: <subdir> <file>... --
+  # Works on a detached worktree and pushes HEAD:<branch>, so no local branch is ever
+  # checked out (a half-finished earlier run can't block the next one).
+  local branch="$1" msg="$2"; shift 2
+  local wt tmpb="x2x-tmp-$$"; wt="$(mktemp -d)"; rmdir "$wt"
+  git -C "$repo" worktree prune
+  git -C "$repo" fetch origin "$branch" 2>/dev/null || true
+  if git -C "$repo" rev-parse --verify -q "origin/$branch" >/dev/null; then
+    git -C "$repo" worktree add --detach "$wt" "origin/$branch"
   else
     git -C "$repo" worktree add --detach "$wt"
-    (cd "$wt" && git checkout -q --orphan fixtures && git rm -rfq . && \
-      printf '# x2x fixtures (test VMs only, throwaway credentials)\n' > README.md && git add README.md)
+    (cd "$wt" && git checkout -q --orphan "$tmpb" && git rm -rfq --ignore-unmatch . && \
+      printf '# x2x %s (test VMs only, throwaway credentials)\n' "$branch" > README.md && git add README.md)
   fi
+  local sub=""
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "--" ]]; then sub=""; shift; continue; fi
+    if [[ -z "$sub" ]]; then sub="$1"; mkdir -p "$wt/$sub"; shift; continue; fi
+    cp "$1" "$wt/$sub/"; shift
+  done
+  git -C "$wt" add -A
+  if git -C "$wt" diff --cached --quiet; then
+    echo "$branch: nothing new"
+  else
+    git -C "$wt" commit -m "$msg"
+    git -C "$wt" push origin "HEAD:refs/heads/$branch"
+  fi
+  git -C "$repo" worktree remove "$wt"
+  git -C "$repo" branch -D "$tmpb" >/dev/null 2>&1 || true
+}
+
+if [[ -n "$repo" ]]; then
+  shopt -s nullglob
+  args=()
   for s in "$dest"/*.sha256; do
     label="$(basename "$s" .sha256)"
-    mkdir -p "$wt/fixtures/$label"
-    cp "$dest/$label".zip* "$s" "$wt/fixtures/$label/"
-    git -C "$wt" add "fixtures/$label"
+    args+=("fixtures/$label" "$dest/$label".zip* "$s" --)
   done
-  git -C "$wt" commit -m "fixtures: $(ls "$dest"/*.sha256 | xargs -n1 basename | sed 's/.sha256//' | paste -sd' ')"
-  git -C "$wt" push -u origin fixtures
-  git -C "$repo" worktree remove "$wt"
+  if [[ ${#args[@]} -gt 0 ]]; then
+    commit_to_branch fixtures "fixtures: $(basename "$dest")" "${args[@]}"
+  fi
+  # reports and corpus results (JSON/HTML from x2x or the corpus scripts) go to test-results/<dest name>
+  reports=("$dest"/*.json "$dest"/*.html)
+  if [[ ${#reports[@]} -gt 0 ]]; then
+    commit_to_branch test-results "results: $(basename "$dest")" "$(basename "$dest")" "${reports[@]}"
+  fi
 fi

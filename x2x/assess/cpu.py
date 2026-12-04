@@ -100,7 +100,8 @@ def cpuid_live() -> Optional[CpuFacts]:
     """Run CPUID in-process on Windows (x86 or x64 Python). Returns None elsewhere.
 
     Uses a few bytes of machine code in a VirtualAlloc'd executable page (the
-    same technique py-cpuinfo uses). # UNTESTED-ON-WINDOWS until windows CI runs it.
+    same technique py-cpuinfo uses). Verified by Windows CI with 64-bit and 32-bit (WOW64)
+    Python; not yet on a 32-bit OS (TR-005).
     """
     if sys.platform != "win32":
         return None
