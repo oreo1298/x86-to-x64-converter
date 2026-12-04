@@ -1,0 +1,52 @@
+# Windows-only checks. Private-repo Windows minutes are limited: this runs
+# only when Windows-facing files change, or by hand (Actions -> windows -> Run).
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/collector/**'
+      - 'firstboot/**'
+      - 'x2x/backends/windows/**'
+      - 'x2x/hive/**'
+      - 'tests/windows/**'
+      - '.github/workflows/windows.yml'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every PowerShell script (Windows PowerShell 5.1 parser)
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Include *.ps1 | ForEach-Object {
+            $tokens = $null; $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errs) | Out-Null
+            foreach ($e in $errs) { Write-Host "$($_.FullName):$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+          }
+          if ($bad) { throw "$bad parse error(s)" }
+      - name: Collector smoke test (small root, no VSS)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\collector\Collect-X2XFixture.ps1 -Label ci-smoke -IAcknowledgeThisIsATestVM -NoVss -Roots "$env:windir\System32\drivers" -OutRoot "$env:RUNNER_TEMP\fx"
+          if (-not (Test-Path "$env:RUNNER_TEMP\fx\ci-smoke.zip")) { throw "no zip produced" }
+          $meta = Get-Content "$env:RUNNER_TEMP\fx\ci-smoke\meta.json" -Raw | ConvertFrom-Json
+          $meta | ConvertTo-Json -Depth 4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python tests that need real Windows APIs
+        run: |
+          python -m pip install -q pytest
+          python -m pytest -q -ra
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-ci
+          path: |
+            ${{ runner.temp }}/fx/ci-smoke/collector.log
+            ${{ runner.temp }}/fx/ci-smoke/meta.json
+            ${{ runner.temp }}/fx/ci-smoke/inventory/
+          retention-days: 7

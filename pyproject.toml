@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "x2x"
+version = "0.1.0.dev0"
+description = "In-place 32-bit to 64-bit Windows 10 converter"
+requires-python = ">=3.11"
+dependencies = []  # stdlib only: must run from the Windows embeddable zip
+
+[project.scripts]
+x2x = "x2x.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["x2x*"]
+
+[tool.setuptools.package-data]
+x2x = ["schema/*.json", "data/*.json", "data/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "hivex: cross-check against libhivex (skipped if python-hivex missing)",
+  "ntfs: needs mkntfs/ntfs-3g/wimlib CLI tools (skipped if missing)",
+  "fuse: needs a working FUSE ntfs-3g mount (skipped if unavailable)",
+  "windows: needs real Windows APIs (runs in windows CI only)",
+]

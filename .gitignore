@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+/build/
+/dist/
+*.egg-info/
+/scratch/
+# never commit raw customer data; fixtures go under tests/fixtures via tools/collector only
+/customer/

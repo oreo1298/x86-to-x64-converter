@@ -1,0 +1,67 @@
+# LIMITATIONS.md
+
+What x2x can't carry from 32-bit to 64-bit Windows 10, and why. This list is
+also produced per machine by `x2x assess` (category `wont_work`), with a
+stable reason code (in brackets) so other tools (e.g. Rehome) can consume it.
+
+## Hardware and firmware (blockers, the machine can't run x64 Windows at all)
+
+| Reason code | What | Why |
+|---|---|---|
+| `cpu.no_long_mode` | CPU without x86-64 (Atom N270/N280, Pentium M, Core Duo/Solo, early P4, Athlon XP…) | x64 Windows needs long mode. Nothing to do. |
+| `cpu.no_cmpxchg16b` | CPU without CMPXCHG16B (CX16): first-generation Athlon 64/Opteron, some early 64-bit P4/Pentium D | Windows 8.1+ x64 requires it; the kernel refuses to boot. |
+| `cpu.no_lahf_sahf` | CPU without LAHF/SAHF in long mode: early Athlon 64, early 64-bit P4 (Prescott 2M/Nocona era) | Same: required since Windows 8.1 x64. |
+| `cpu.no_prefetchw` | CPU without PREFETCHW | Required since Windows 8.1 x64. **Caveat:** Intel CPUs before Broadwell don't set the CPUID bit but Windows still runs on them. The assessor only blocks on this for non-Intel CPUs and says so (see DESIGN.md §CPU). |
+| `firmware.uefi_ia32` | 32-bit UEFI firmware (Bay Trail/Cherry Trail-era tablets and some cheap laptops) | x64 Windows needs x64 UEFI or legacy BIOS boot. These machines usually have no CSM. |
+| `storage.no_inbox_x64_driver` | The boot storage controller isn't covered by an inbox x64 driver (and no driver was supplied) | x64 Windows would bugcheck 0x7B INACCESSIBLE_BOOT_DEVICE. Supply an x64 driver with `--driver`. |
+
+## Out of scope for v1 (refused with a reason, not impossible in principle)
+
+| Reason code | What |
+|---|---|
+| `scope.bitlocker` | BitLocker or device encryption on the OS volume. Decrypt first. |
+| `scope.dynamic_disk` | Dynamic disks. |
+| `scope.multiboot` | More than one OS in the BCD / on the disk. |
+| `scope.hibernated` | Hibernated volume (hiberfil.sys in use) or Fast Startup hybrid shutdown. Boot it and do a full shutdown (`shutdown /s /t 0`). |
+| `scope.dirty_volume` | NTFS dirty bit set. Run chkdsk first. |
+| `scope.insider` | Insider/preview builds. |
+| `scope.source_arch` | Source isn't x86 (x64→x86 isn't a thing we do). |
+| `scope.source_version` | Windows 7/8/8.1 sources, Windows 11, or a build outside the supported matrix. |
+| `scope.gpt` | GPT disks / UEFI boot (v1 is BIOS/MBR only; no MBR→GPT conversion). |
+| `scope.target_build_older` | Target image is an older build than the source. |
+| `scope.edition_mismatch` | Target image is a different edition than the source. |
+
+After conversion a machine can upgrade to Windows 11 normally if its hardware
+qualifies (x2x doesn't do that).
+
+## Software that can't come across (per item, reported by `assess`)
+
+| Reason code | What | Why | Alternatives |
+|---|---|---|---|
+| `x16.ne_executable`, `x16.dos_mz`, `x16.com` | 16-bit Windows (NE) and DOS (MZ-only, .COM) programs | x64 Windows has no NTVDM. | otvdm/winevdm (Win16), DOSBox(-X) (DOS), or a 32-bit Windows VM (e.g. via Rehome). |
+| `driver.kernel_x86` | 32-bit kernel drivers: AV, VPN, virtual drives, copy protection, licence dongles, hardware utilities, filesystem/filter drivers | x64 kernels load only x64 drivers (and they must be signed). | Install the vendor's x64 version after conversion, or supply an x64 driver to x2x. |
+| `inproc.shell_extension` | 32-bit Explorer shell extensions (context menus, icon/overlay handlers, property sheets, column handlers, preview/thumbnail handlers) | 64-bit Explorer can't load a 32-bit DLL. They still work inside 32-bit apps' file dialogs. | Vendor x64 version. |
+| `inproc.credential_provider` | 32-bit credential providers / GINA replacements | LogonUI is 64-bit. | Vendor x64 version. |
+| `inproc.print_driver`, `inproc.print_processor`, `inproc.print_monitor` | 32-bit printer drivers, print processors, port monitors | The spooler is 64-bit; printer drivers must be x64. | Install the x64 driver; x2x recreates the queue at first boot if an x64 driver for the same model is available (inbox or supplied). |
+| `inproc.ime_tsf` | 32-bit IMEs / TSF text services | Run in 64-bit processes too (only usable in 32-bit apps). | Vendor x64 version. |
+| `inproc.winsock_lsp` | 32-bit Winsock LSPs / namespace providers | 64-bit processes need a 64-bit catalog entry; a half-registered LSP can break networking, so x2x does not carry them. | Vendor x64 version. |
+| `service.svchost_dll` | Third-party `ServiceDll` services hosted in svchost | svchost is 64-bit on x64 and can't load a 32-bit ServiceDll. | Vendor x64 version. |
+| `com.complus_catalog` | The COM+ catalog (`%windir%\Registration`) | Microsoft KB 2481190: an x86 COM+ catalog moved to x64 corrupts COM+. x2x keeps the x64 catalog; third-party COM+ applications must be re-imported (flagged `needs_action`). | Export/import with Component Services. |
+| `store.uwp_app` | Microsoft Store / UWP / MSIX apps (per-arch packages) | Packages are architecture-specific and are re-provisioned by the x64 image; user-installed Store apps must be reinstalled from the Store. | Reinstall from Store. |
+
+## Things that change but are carried over
+
+- Network adapters get new GUIDs/instance IDs. Static IP/DNS/WINS settings are
+  captured and reapplied at first boot to the adapter with the same MAC.
+- Drivers for all hardware are re-detected from the x64 image's inbox drivers
+  (plus any supplied). Devices that need a vendor driver need its x64 version.
+- Windows Update history, CBS state, Defender state and the component store
+  aren't carried (they're the new x64 OS's).
+- Activation: if a product key is present it is reinstalled at first boot.
+  Digital-licence (HWID) activation should reactivate on the same hardware, but
+  this is **unverified** until the VM/bare-metal tests show it.
+
+## Not yet verified (honest status)
+
+Everything that touches Windows is unverified until a TEST-REQUESTS.md run
+shows it. See STATUS.md for the current list.
