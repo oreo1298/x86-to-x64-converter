@@ -85,15 +85,20 @@ usable on test VMs once TR-005 confirms it on real 32-bit Windows.
 - Collector smoke test; all `.ps1` parse under PowerShell 5.1.
 - Corpus install + test as a 32-bit installer on x64: 15/15 install steps and 15/15 checks pass.
 - SOFTWARE/SYSTEM builds on the runner's **real** hives (`tests/windows/plan_smoke.py`):
-  see the CI result line in the turn summary; the result goes here once green.
+  SOFTWARE 189 MiB built in 98 s and written in 23 s; SYSTEM 18.7 MiB in 0.1 s + 2 s.
+  Windows loads both (RegLoadKey: the kernel's full hive check) and agrees with x2x's
+  reader on every key the build touched (58 + 25, 0 mismatches). This run found a quadratic
+  slowdown on keys with many values (fixed: `tests/unit/test_build_scale.py`).
+- WinPE volume backend on real NTFS: 8.3 names set after a rename, taken names refused,
+  read-only files and junctions removed (the junction's target untouched).
 
 ## Untested (marked in code)
 
 - Live assessment on a **real 32-bit Windows 10** (`x2x/backends/windows/live.py`): TR-005.
 - WinPE build script, offline assessment and `x2x plan` from WinPE: TR-005.
-- The executor on real NTFS (WinPE and ntfs-3g): copies keeping attributes/ADS, removal
-  of read-only files and junctions, 8.3 names after renames. Tested only on a Linux
-  directory tree so far. TR-003.
+- The executor on real NTFS end to end (WinPE and ntfs-3g): image apply, copies keeping
+  attributes/ADS, boot file swap. The volume primitives are verified on Windows CI; the
+  full convert/rollback is tested only on a Linux directory tree so far. TR-003.
 - `SourceView.short_name` via GetShortPathNameW on Windows.
 - Whether the WOW64 map, ownership rules and rewriter reproduce a native x64
   install: TR-002 (oracle diff).
