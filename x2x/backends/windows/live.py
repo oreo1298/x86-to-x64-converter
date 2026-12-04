@@ -131,7 +131,14 @@ def collect_live_inputs() -> LiveInputs:
         disk["bitlocker_conversion"] = m.group(1).strip()
     dev = _physical_drive(sysdrive)
     extra["live_volume"] = {"dirty_query": dirty[1].strip()[:200], "bitlocker": disk.get("bitlocker_conversion")}
-    return LiveInputs(SourceView(sysdrive + "\\"), overrides, cpuid_live(), extra, dev, tmp, notes)
+    windir = os.environ.get("SystemRoot", sysdrive + "\\Windows")
+    sysnative = os.path.join(windir, "Sysnative")
+    aliases = {}
+    if os.path.isdir(sysnative):           # 32-bit Python on 64-bit Windows (WOW64)
+        rel_windir = os.path.relpath(windir, sysdrive + "\\")
+        aliases = {rel_windir + "\\System32": sysnative}
+        notes.append("32-bit x2x on 64-bit Windows: System32 read through Sysnative")
+    return LiveInputs(SourceView(sysdrive + "\\", aliases=aliases), overrides, cpuid_live(), extra, dev, tmp, notes)
 
 
 def _profile_path(sid: str) -> Optional[str]:

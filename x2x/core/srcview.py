@@ -18,9 +18,16 @@ from typing import Iterator, Optional
 
 
 class SourceView:
-    def __init__(self, root: str, shortnames: Optional[dict[str, str]] = None):
+    def __init__(self, root: str, shortnames: Optional[dict[str, str]] = None,
+                 aliases: Optional[dict[str, str]] = None):
+        """aliases: {Windows-relative prefix: real directory}. Used by the live backend when a
+        32-bit Python runs on 64-bit Windows: "Windows\\System32" must resolve to the virtual
+        "Windows\\Sysnative" (not listed by the parent directory), or WOW64 file system
+        redirection would show SysWOW64 instead."""
         self.root = os.path.abspath(root)
         self._short = {k.lower(): v for k, v in (shortnames or {}).items()}
+        self._aliases = sorted(((self.norm(k).lower().split("\\"), v) for k, v in (aliases or {}).items()),
+                               key=lambda a: -len(a[0]))
 
     # -- path resolution --
     @staticmethod
@@ -40,7 +47,15 @@ class SourceView:
     def real(self, rel: str) -> Optional[str]:
         """Real filesystem path for a Windows relative path, or None if it doesn't exist."""
         cur = self.root
-        for part in [p for p in self.norm(rel).split("\\") if p]:
+        parts = [p for p in self.norm(rel).split("\\") if p]
+        low = [p.lower() for p in parts]
+        for pre, real_dir in self._aliases:
+            if low[:len(pre)] == pre:
+                if not os.path.isdir(real_dir):
+                    return None
+                cur, parts = real_dir, parts[len(pre):]
+                break
+        for part in parts:
             hit = self._listing(cur).get(part.lower())
             if hit is None:
                 # maybe it's an 8.3 alias
