@@ -203,12 +203,13 @@ def system_spec(*, arch="x86", firmware=1, hiberboot=0, pending=False, storage_s
 
 
 def software_spec(*, build="19045", edition="Professional", product="Windows 10 Pro",
-                  key="VK7JG-NPHTM-C97JM-9MPGT-3V66T", insider=False) -> dict:
+                  key="VK7JG-NPHTM-C97JM-9MPGT-3V66T", insider=False, lab=None, installation_type="Client") -> dict:
+    lab = lab or ("19041.1.x86fre.vb_release.191206-1406" if not insider else "26100.1.x86fre.ge_prerelease.240101-1200")
     cv_nt = {"values": {
         "ProductName": sz(product), "EditionID": sz(edition), "CompositionEditionID": sz("Enterprise"),
         "CurrentBuild": sz(build), "CurrentBuildNumber": sz(build), "UBR": dw(5131), "DisplayVersion": sz("22H2"),
-        "ReleaseId": sz("2009"), "InstallationType": sz("Client"), "SystemRoot": sz("C:\\Windows"),
-        "BuildLabEx": sz("19041.1.x86fre.vb_release.191206-1406" if not insider else "26100.1.x86fre.ge_prerelease.240101-1200"),
+        "ReleaseId": sz("2009"), "InstallationType": sz(installation_type), "SystemRoot": sz("C:\\Windows"),
+        "BuildLabEx": sz(lab),
         "DigitalProductId": (REG_BINARY, encode_product_key(key))},
         "keys": {
             "ProfileList": {"values": {"ProgramData": esz("%SystemDrive%\\ProgramData"), "ProfilesDirectory": esz("%SystemDrive%\\Users"),

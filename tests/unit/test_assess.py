@@ -130,6 +130,24 @@ def test_blockers(tmp_path, kw, check, code):
     assert code in doc["summary"]["blockers"]
 
 
+def test_release_builds_are_not_insider(tmp_path):
+    # A newer *release* (Windows 11, Server) is refused by scope.version, not reported as Insider.
+    # (Found by the Windows CI live run: Server 2025 ge_release was flagged as Insider.)
+    doc = run(tmp_path, software_kw={"build": "22631", "product": "Windows 11 Pro",
+                                     "lab": "22621.1.x86fre.ni_release.220506-1250"})
+    ids = by_id(doc)
+    assert "scope.insider" not in ids
+    assert ids["scope.version"]["status"] == "fail" and "Windows 11" in ids["scope.version"]["message"]
+
+
+def test_server_source_refused_as_server(tmp_path):
+    doc = run(tmp_path, software_kw={"build": "17763", "edition": "ServerStandard", "product": "Windows Server 2019 Standard",
+                                     "installation_type": "Server", "lab": "17763.1.x86fre.rs5_release.180914-1434"})
+    c = by_id(doc)["scope.version"]
+    assert c["status"] == "fail" and "Windows Server" in c["message"] and c["reason_code"] == "scope.source_version"
+    assert "scope.insider" not in by_id(doc)
+
+
 def test_ltsc_is_beta_warning(tmp_path):
     doc = run(tmp_path, software_kw={"build": "17763", "edition": "EnterpriseS", "product": "Windows 10 Enterprise LTSC 2019"})
     assert by_id(doc)["scope.version"]["status"] == "warn"

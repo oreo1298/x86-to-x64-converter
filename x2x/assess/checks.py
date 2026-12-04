@@ -86,7 +86,10 @@ def _check_os(os_f: dict) -> list[dict]:
         out.append(_c("scope.insider", "fail", CHECK_REASONS["scope.insider"], "scope.insider"))
     build, ed = os_f.get("build") or 0, os_f.get("EditionID") or ""
     disp = f"{os_f.get('ProductName') or 'Windows'} {os_f.get('DisplayVersion') or os_f.get('ReleaseId') or ''} build {build}.{os_f.get('UBR') or 0}".replace("  ", " ")
-    if build < 10240:
+    if (os_f.get("InstallationType") or "").lower().startswith("server") or "server" in (os_f.get("ProductName") or "").lower():
+        out.append(_c("scope.version", "fail", f"{disp}: Windows Server isn't a supported source (Windows 10 client editions only)",
+                      "scope.source_version"))
+    elif build < 10240:
         out.append(_c("scope.version", "fail", f"{disp}: Windows 7/8/8.1 sources aren't supported", "scope.source_version"))
     elif build >= 22000:
         out.append(_c("scope.version", "fail", f"{disp}: Windows 11 isn't a supported source", "scope.source_version"))

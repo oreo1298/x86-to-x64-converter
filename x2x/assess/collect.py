@@ -18,12 +18,6 @@ from x2x.hive import logs
 from x2x.hive.regf import Hive, HiveError
 from x2x.hive.values import get, as_python
 
-SUPPORTED_BUILDS = {
-    19045: "Windows 10 22H2",
-    19044: "Windows 10 21H2 / LTSC 2021",
-    17763: "Windows 10 1809 / LTSC 2019",
-    14393: "Windows 10 1607 / LTSB 2016",
-}
 # Builds we accept as a *source*: 22H2 for all editions, LTSB/LTSC builds only for LTSB/LTSC editions.
 LTSC_EDITIONS = {"EnterpriseS", "EnterpriseSN", "IoTEnterpriseS", "EnterpriseSEval"}
 
@@ -197,9 +191,9 @@ def _norm_brand(s: str) -> str:
 
 def _is_insider(software: Hive, os_f: dict) -> bool:
     lab = (os_f.get("BuildLabEx") or "") + " " + (os_f.get("BuildBranch") or "")
-    if re.search(r"prerelease|rs_onecore|_dev|fe_release_svc_prod|ni_release|co_release|zn_release", lab, re.I):
-        return True
-    if os_f.get("build") and os_f["build"] not in SUPPORTED_BUILDS and os_f["build"] > 19045:
+    # Insider = a pre-release branch, not merely a newer release: Windows 11 and Server
+    # release branches (co_/ni_/ge_release, fe_release) are refused by scope.version instead.
+    if re.search(r"prerelease|rs_onecore|(^|[._])\w*_dev([._]|$)", lab, re.I):
         return True
     sel = software.key("Microsoft\\WindowsSelfHost\\Applicability")
     if sel is not None and (get(sel, "BranchName") or get(sel, "EnablePreviewBuilds")):
